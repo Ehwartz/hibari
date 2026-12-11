@@ -37,7 +37,7 @@ mjbot_mortal/mortal.pth
 另需：
 
 - Python 3.12，使用 [uv](https://docs.astral.sh/uv/) 管理依赖
-- Node.js，用于构建前端
+- Node.js（LTS），用于构建前端，`npm` 须在 `PATH` 中
 - Google Chrome、Microsoft Edge 或 Chromium
 
 ## 安装与启动
@@ -45,7 +45,7 @@ mjbot_mortal/mortal.pth
 Windows：
 
 ```powershell
-python -m uv sync
+uv sync
 cd frontend; npm install; cd ..
 .\start.cmd
 ```

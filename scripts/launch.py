@@ -34,7 +34,6 @@ from pathlib import Path
 from backend.paths import DATA, ROOT
 
 FRONTEND = ROOT / "frontend"
-NODE_DIR = Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / "nodejs"  # Windows: portable Node
 IS_WIN = sys.platform == "win32"
 IS_MAC = sys.platform == "darwin"
 NO_WINDOW = subprocess.CREATE_NO_WINDOW if IS_WIN else 0
@@ -159,12 +158,11 @@ def ensure_frontend_built() -> None:
     sources = [FRONTEND / "src", FRONTEND / "public", FRONTEND / "index.html", FRONTEND / "package.json"]
     if built.exists() and built.stat().st_mtime >= _newest_mtime(sources):
         return
-    env = {**os.environ, "PATH": f"{NODE_DIR}{os.pathsep}{os.environ.get('PATH', '')}"}
-    npm = shutil.which("npm", path=env["PATH"]) or "npm"
+    npm = shutil.which("npm") or "npm"  # Node.js must be on PATH
     log.info("building frontend")
     if not (FRONTEND / "node_modules").exists():
-        subprocess.run([npm, "install"], cwd=FRONTEND, env=env, check=True, creationflags=NO_WINDOW)
-    subprocess.run([npm, "run", "build"], cwd=FRONTEND, env=env, check=True, creationflags=NO_WINDOW)
+        subprocess.run([npm, "install"], cwd=FRONTEND, check=True, creationflags=NO_WINDOW)
+    subprocess.run([npm, "run", "build"], cwd=FRONTEND, check=True, creationflags=NO_WINDOW)
 
 
 def free_port(preferred: int = 8000) -> int:

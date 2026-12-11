@@ -35,7 +35,6 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 RELEASE = ROOT / "release"
-NODE_DIR = Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / "nodejs"  # Windows: portable Node
 CSC = Path(os.environ.get("WINDIR", r"C:\Windows")) / "Microsoft.NET" / "Framework64" / "v4.0.30319" / "csc.exe"
 PY = f"python{sys.version_info.major}.{sys.version_info.minor}"
 # per OS: package suffix, libriichi target triple + extension
@@ -72,11 +71,10 @@ def site_packages(py_root: Path) -> Path:
 
 
 def build_frontend() -> None:
-    env = {**os.environ, "PATH": f"{NODE_DIR}{os.pathsep}{os.environ.get('PATH', '')}"}
-    npm = shutil.which("npm", path=env["PATH"])
+    npm = shutil.which("npm")
     if not npm:
-        raise SystemExit("npm not found (Node.js is needed to build the UI)")
-    subprocess.run([npm, "run", "build"], cwd=ROOT / "frontend", env=env, check=True)
+        raise SystemExit("npm not found on PATH (Node.js is needed to build the UI)")
+    subprocess.run([npm, "run", "build"], cwd=ROOT / "frontend", check=True)
 
 
 def copy_tree(src: Path, dst: Path, skip: set[str] = frozenset()) -> None:

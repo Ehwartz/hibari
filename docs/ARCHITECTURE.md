@@ -33,9 +33,9 @@ models.
 | Scoring (yaku/fu/han/points) | [`mahjong`](https://pypi.org/project/mahjong/) | Mature, avoids re-implementing scoring |
 | Frontend | React + TypeScript + Vite, Tailwind CSS | Large ecosystem; table is custom-drawn anyway |
 | Tile art | [FluffyStuff/riichi-mahjong-tiles](https://github.com/FluffyStuff/riichi-mahjong-tiles) (SVG, public domain) | Free, clean |
-| Storage | SQLite (via SQLModel) + game logs as `.jsonl.gz` (mjai format) | Single-user, zero config, single file; mjai logs are directly consumable by Mortal |
+| Storage | A folder of game logs (`.json.gz`, mjai format) + JSON files; no database (§7) | Single-user, zero config; mjai logs are directly consumable by Mortal and libriichi `Stat` |
 | Env / deps | `uv` | Pins Python 3.12 and the CPU PyTorch index |
-| Packaging (late) | pywebview + PyInstaller | One folder, no external services. Consider ONNX Runtime instead of PyTorch to shrink the bundle |
+| Packaging | Portable folder with a bundled CPython, UI in Chrome / Edge `--app` mode (§10b) | No installer, no external services |
 
 Why not C++: the heavy parts (NN inference in PyTorch, game-state encoding
 in Rust `libriichi`) are already native. Engine logic in Python costs
@@ -45,8 +45,8 @@ inference / ONNX / multiprocessing come before any rewrite.
 ## 3. Repository layout
 
 ```
-mj_trainer/
-├── docs/ARCHITECTURE.md      # this file
+hibari/
+├── docs/ARCHITECTURE.md      # this file; docs/TODO.md: planned features
 ├── pyproject.toml            # uv project (Python 3.12, CPU torch)
 ├── mjbot_mortal/             # vendored Mortal bot — treat as read-only
 ├── backend/
@@ -54,12 +54,13 @@ mj_trainer/
 │   ├── engine/               # game engine (rules, wall, state machine, scoring)
 │   ├── agents/               # Agent interface: MortalAgent, HumanAgent
 │   ├── server/               # FastAPI app, WebSocket sessions
-│   ├── storage/              # SQLite models, log read/write
+│   ├── storage/              # settings, log folder, stats, drill results
 │   └── analysis/             # Mortal review, stats
 ├── frontend/                 # React app (table, replay, review, stats, settings)
-├── scripts/                  # dev scripts (smoke tests, self-play)
+├── scripts/                  # launcher, release build, updater, dev scripts (smoke tests, self-play)
 ├── tests/                    # pytest
-└── data/                     # runtime: trainer.db, logs/ (gitignored)
+├── train_mortal/             # training new Mortal models (§10c)
+└── data/                     # runtime: settings, logs, assets (gitignored)
 ```
 
 ## 4. Mortal integration
@@ -582,10 +583,9 @@ React 19 + TypeScript + Vite 8 + Tailwind 4 in `frontend/`.
   asserts that every Mortal decision is in `legal_actions`, which makes it a
   regression check for the action enumerator.
 - Browser support: Tailwind 4 needs a modern engine (cascade layers etc.).
-  Chrome 155 works; this machine's Edge 98 does **not**. That matters for
-  packaging (M6): pywebview uses WebView2, which isn't installed here, so
-  either bundle / require a current WebView2 or open the app in Chrome
-  `--app` mode.
+  Current Chrome and Edge work. The first development machine had only
+  Edge 98 and no WebView2, which is why the app opens in a Chromium
+  `--app` window instead of pywebview (M6).
 
 ## 7. Storage
 
@@ -958,8 +958,9 @@ the restart loop in `scripts/launch.py`.
 
 ## 10c. Training new Mortal models (train_mortal/)
 
-`train_mortal/` continues Akagi's `mortal.pth` with Mortal's own online
-training: GRP self-play logs, then GRP, then server + self-play client(s)
+`train_mortal/` continues a Mortal checkpoint with Mortal's own online
+training (by default `mjbot_mortal/mortal.pth`, now mortal-582500; Akagi's
+model is `mortal_akagi.pth`): GRP self-play logs, then GRP, then server + self-play client(s)
 + trainer. The student plays 1v3 against frozen baselines. The style comes
 from `[env] pts`; Akagi's model was trained with `[3, 1.5, 0, -4.5]`
 (Tenhou ratio, avoid-4th).
@@ -970,8 +971,9 @@ from `[env] pts`; Akagi's model was trained with `[3, 1.5, 0, -4.5]`
   scalars that Mortal's `weights_only=True` loads reject, so they are
   converted to plain numbers. With AMP it also gets a fresh scaler state.
 - `pilot.py` runs the whole pipeline end to end with timings.
-- `cpu_shim/sitecustomize.py` makes Mortal's CUDA-only calls no-ops when
-  there is no GPU, so the pilot also runs on a CPU.
+- `mortal_shim/sitecustomize.py` makes Mortal's CUDA-only calls no-ops when
+  there is no GPU, so the pilot also runs on a CPU, and starts worker
+  processes with spawn on a GPU.
 
 The Mortal clone, its venv and the runs are git-ignored. The local CPU
 pilot passed: 1v3 self-play ran at about 310 games/hour, and the online
@@ -980,19 +982,21 @@ See `train_mortal/README.md`.
 
 ## 11. Dev quickstart
 
-`mjbot_mortal/mortal.pth` (131 MB) is not in git — copy it in manually.
+`mjbot_mortal/mortal.pth` (131 MB) is not in git — copy it in manually
+(the README says where to get it).
+
+Needs `uv`, and Node.js (LTS) on `PATH`. The launcher and the release build
+find `npm` on `PATH` only.
 
 ```
-python -m pip install --user uv     # once (or install uv standalone)
-python -m uv sync                   # creates .venv with Python 3.12
-python -m uv run pytest             # M0 tests
-python -m uv run python -m scripts.m0_smoke --seeds 1   # arena self-play → data/reference_logs/
-python -m uv run python -m scripts.selfplay --agent mortal --games 1   # our engine, Mortal x4
-python -m uv run python -m scripts.selfplay --agent simple --games 500 # fast fuzzing
+uv sync                             # creates .venv with Python 3.12
+uv run pytest
+uv run python -m scripts.m0_smoke --seeds 1   # arena self-play → data/reference_logs/
+uv run python -m scripts.selfplay --agent mortal --games 1   # our engine, Mortal x4
+uv run python -m scripts.selfplay --agent simple --games 500 # fast fuzzing
 ```
 
-Frontend (Node 24 LTS, installed at `%LOCALAPPDATA%\Programs
-odejs`):
+Frontend:
 
 ```
 cd frontend
@@ -1013,6 +1017,6 @@ then the browser. By hand, in two terminals (Windows PowerShell 5.1 has no
 `&&`):
 
 ```
-python -m uv run uvicorn backend.server.app:app --port 8000
+uv run uvicorn backend.server.app:app --port 8000
 cd frontend; npm run dev
 ```

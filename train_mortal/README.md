@@ -3,6 +3,10 @@
 用 [Mortal](https://github.com/Equim-chan/Mortal) 官方的在线训练流程，从 Akagi 提供的
 `mjbot_mortal/mortal.pth` 出发，训练不同风格（避四 / 平衡 / 争一）的模型。
 
+`prepare.py` 默认从 `mjbot_mortal/mortal.pth` 出发，现在这个文件是公开权重 mortal-582500（见
+[TRAINING_NOTES.md](TRAINING_NOTES.md) 第 13 节）。要从 Akagi 的模型出发，加
+`--weights ../mjbot_mortal/mortal_akagi.pth`。
+
 ## 文件
 
 | 文件 | 作用 |
