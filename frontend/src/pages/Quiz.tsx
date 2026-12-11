@@ -40,7 +40,7 @@ function Score({ right, total }: { right: number; total: number }) {
 
 const btn = (on = false) =>
   `rounded-lg px-3 py-1.5 text-[13px] ring-1 ${on ? 'bg-emerald-500/20 ring-emerald-400' : 'bg-white/5 ring-white/10 hover:bg-white/10'}`
-const primary = 'rounded-lg bg-emerald-600 px-5 py-2 font-bold hover:bg-emerald-500 disabled:opacity-40'
+const primary = 'btn-primary rounded-lg px-5 py-2 disabled:opacity-40'
 
 /** Enter = submit / next. */
 function useEnter(fn: () => void) {
@@ -434,7 +434,7 @@ export function ScoreQuizPage() {
                   {a.yaku.map(([name, han]) => (
                     <div key={name} className="flex justify-between border-b border-white/5 py-1">
                       <span>{yakuName(name)}</span>
-                      <span className="font-mono">{han} 番</span>
+                      <span className="num">{han} 番</span>
                     </div>
                   ))}
                 </div>
@@ -447,12 +447,12 @@ export function ScoreQuizPage() {
                         {f.reason === 'base' && f.fu === 30 && <span className="text-white/45">（20 + 门前荣和 10）</span>}
                         {f.reason === 'base' && f.fu === 25 && <span className="text-white/45">（七对子固定）</span>}
                       </span>
-                      <span className="font-mono">{f.fu} 符</span>
+                      <span className="num">{f.fu} 符</span>
                     </div>
                   ))}
                   <div className="flex justify-between py-1 text-white/70">
                     <span>合计 {a.fu_details.reduce((n, f) => n + f.fu, 0)} 符 → 进位</span>
-                    <span className="font-mono">{a.fu} 符</span>
+                    <span className="num">{a.fu} 符</span>
                   </div>
                 </div>
               </div>

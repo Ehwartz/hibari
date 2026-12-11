@@ -93,11 +93,11 @@ export function Home() {
                   <td className="py-2.5 pl-5">
                     <RankBadge rank={g.rank} />
                   </td>
-                  <td className="px-3 py-2.5 font-mono text-[13px] text-white/75">{formatDate(g.started_at)}</td>
+                  <td className="px-3 py-2.5 num text-[13px] text-white/75">{formatDate(g.started_at)}</td>
                   <td className="px-3 py-2.5">{g.length === 'tonpuu' ? '东风' : '半庄'}</td>
-                  <td className="px-3 py-2.5 text-right font-mono tabular-nums">{g.scores[g.human]}</td>
+                  <td className="px-3 py-2.5 text-right num">{g.scores[g.human]}</td>
                   <td
-                    className={`px-3 py-2.5 text-right font-mono tabular-nums ${g.point >= 0 ? 'text-emerald-300' : 'text-rose-300'}`}
+                    className={`px-3 py-2.5 text-right num ${g.point >= 0 ? 'text-emerald-300' : 'text-rose-300'}`}
                   >
                     {g.point >= 0 ? '+' : ''}
                     {g.point.toFixed(1)}
@@ -121,7 +121,7 @@ function Headline({ label, value }: { label: string; value: string }) {
   return (
     <Card>
       <div className="text-[13px] text-white/55">{label}</div>
-      <div className="mt-1 font-mono text-[30px] font-bold tabular-nums">{value}</div>
+      <div className="mt-1 num text-[30px] font-bold">{value}</div>
     </Card>
   )
 }

@@ -593,6 +593,19 @@ React 19 + TypeScript + Vite 8 + Tailwind 4 in `frontend/`.
     one red dot; 100: two groups of four dots).
   - Checked with headless Chrome screenshots of `/?frame=N#/preview`,
     before and after.
+- Type and shared styles (`index.css`):
+  - Latin letters and digits use Inter (`@fontsource-variable/inter`,
+    bundled, OFL; only the subsets in use are loaded). Chinese falls back
+    to the system UI font: a bundled CJK font would add 10+ MB.
+  - `num` (tabular figures in the UI font) is for scores, rates and counts.
+    `font-mono` is kept only for paths, game ids and the version.
+  - `btn-primary` is the main action's look everywhere (gradient, top
+    highlight, glow); the caller sets shape and size.
+  - `Card` (Shell) is a raised surface: a faint top-lit gradient, a
+    hairline border and a soft shadow. The sidebar has lucide icons and a
+    lit bar on the current page; replay and drill headers use icons
+    instead of ⏮ ◀ ▶ characters.
+  - Global: thin dark scrollbars, an emerald focus ring and selection.
 - Mock data: `uv run python -m scripts.export_mock --seed 12 --length hanchan`
   exports a Mortal ×4 game with seat-0 legal actions and hints. It also
   asserts that every Mortal decision is in `legal_actions`, which makes it a

@@ -102,7 +102,7 @@ export function WaitTiles({ waits, w = 26, dim }: { waits: Wait[]; w?: number; d
       {waits.map((x) => (
         <div key={x.tile} className={`flex flex-col items-center gap-0.5 ${dim?.has(kind(x.tile)) ? 'opacity-40' : ''}`}>
           <Tile tile={x.tile} w={w} />
-          <span className={`font-mono text-[12px] leading-none font-bold tabular-nums ${x.left ? 'text-white' : 'text-rose-400'}`}>{x.left}</span>
+          <span className={`num text-[12px] leading-none font-bold ${x.left ? 'text-white' : 'text-rose-400'}`}>{x.left}</span>
         </div>
       ))}
     </>
@@ -198,7 +198,7 @@ export function Hand({ hand, drawn, w, hidden, leaving, discardable, hover, onDi
         )}
         {i.prob !== undefined && (
           <div
-            className={`pointer-events-none absolute bottom-full left-1/2 mb-1 -translate-x-1/2 rounded px-1 font-mono text-[11px] whitespace-nowrap tabular-nums ${i.best ? 'bg-amber-400 font-bold text-black' : i.actual ? 'bg-white font-bold text-black' : 'bg-black/65 text-white/85'}`}
+            className={`pointer-events-none absolute bottom-full left-1/2 mb-1 -translate-x-1/2 rounded px-1 num text-[11px] whitespace-nowrap ${i.best ? 'bg-amber-400 font-bold text-black' : i.actual ? 'bg-white font-bold text-black' : 'bg-black/65 text-white/85'}`}
           >
             {i.actual && '你 '}
             {i.text ?? `${Math.round(i.prob * 100)}%`}

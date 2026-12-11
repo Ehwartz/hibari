@@ -2,6 +2,7 @@
 // Frames are full mjai events, optionally with the seat-0 decision (actions / hint / chosen).
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { ArrowLeft, ChevronLeft, ChevronRight, Pause, Play, SkipBack, SkipForward } from 'lucide-react'
 import type { Review, ReviewDecision } from '../lib/api'
 import { useAids } from '../lib/aids'
 import { computeDanger, tileRisks } from '../lib/danger'
@@ -360,6 +361,7 @@ export function ReplayViewer({
   }
 
   const btn = 'rounded-md bg-white/10 px-2.5 py-1 text-[13px] hover:bg-white/20 disabled:opacity-30'
+  const iconBtn = 'flex h-[28px] items-center justify-center rounded-md bg-white/10 px-2 hover:bg-white/20 disabled:opacity-30'
   return (
     <div className="flex h-full flex-col items-center" onContextMenu={onStageContextMenu}>
       {/* two rows: controls + review / display toggles, then a full-width progress bar with the step
@@ -367,13 +369,15 @@ export function ReplayViewer({
       <div ref={headerRef} className="w-full shrink-0 border-b border-white/10 bg-black/40 text-white whitespace-nowrap">
       <div className="flex min-h-12 flex-wrap items-center gap-x-2 gap-y-1.5 px-4 py-1.5">
         <div className="flex items-center gap-2">
-        <a href={backHref} className="mr-1 text-white/60 hover:text-white">←</a>
+        <a href={backHref} className="mr-1 text-white/60 hover:text-white" title="返回"><ArrowLeft size={18} /></a>
         <span className="mr-3 font-bold tracking-wide">{title}</span>
-        <button className={btn} onClick={() => kyokuStart(-1)} title="上一局">⏮</button>
-        <button className={btn} onClick={() => go(index - 1)} title="上一步 (←)">◀</button>
-        <button className={`${btn} w-10`} onClick={() => setPlaying(!playing)} title="播放 (空格)">{playing ? '⏸' : '▶'}</button>
-        <button className={btn} onClick={() => go(index + 1)} title="下一步 (→)">▶︎|</button>
-        <button className={btn} onClick={() => kyokuStart(1)} title="下一局">⏭</button>
+        <button className={iconBtn} onClick={() => kyokuStart(-1)} title="上一局"><SkipBack size={15} /></button>
+        <button className={iconBtn} onClick={() => go(index - 1)} title="上一步 (←)"><ChevronLeft size={17} /></button>
+        <button className={`${iconBtn} w-10`} onClick={() => setPlaying(!playing)} title="播放 (空格)">
+          {playing ? <Pause size={15} fill="currentColor" /> : <Play size={15} fill="currentColor" />}
+        </button>
+        <button className={iconBtn} onClick={() => go(index + 1)} title="下一步 (→)"><ChevronRight size={17} /></button>
+        <button className={iconBtn} onClick={() => kyokuStart(1)} title="下一局"><SkipForward size={15} /></button>
         {hasDecisions && (
           <button className={btn} onClick={nextDecision}>
             下一个我的决策
@@ -470,7 +474,7 @@ export function ReplayViewer({
           />
           {review && <ReviewTicks review={review} last={last} onJump={go} />}
         </div>
-        <span className="w-[72px] shrink-0 text-right font-mono text-[12px] text-white/60 tabular-nums">
+        <span className="w-[72px] shrink-0 text-right num text-[12px] text-white/60">
           {index}/{last}
         </span>
         <span className="w-[300px] shrink-0 truncate text-[13px] text-white/80">{describe(frame.event, names)}</span>

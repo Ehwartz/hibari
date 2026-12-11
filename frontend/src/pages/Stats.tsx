@@ -160,7 +160,7 @@ export function Stats() {
                 {g.items.map(([key, label, fmt, hint]) => (
                   <div key={key} className="rounded-lg border border-white/10 bg-white/[0.03] px-4 py-3" title={hint}>
                     <div className="text-[12px] text-white/55">{label}</div>
-                    <div className="mt-1 font-mono text-[22px] tabular-nums">{fmt(s[key] ?? null)}</div>
+                    <div className="mt-1 num text-[22px]">{fmt(s[key] ?? null)}</div>
                   </div>
                 ))}
               </div>
@@ -176,7 +176,7 @@ function Tile({ label, value, sub }: { label: string; value: string; sub?: strin
   return (
     <Card>
       <div className="text-[13px] text-white/55">{label}</div>
-      <div className="mt-1 font-mono text-[34px] leading-tight font-bold tabular-nums">{value}</div>
+      <div className="mt-1 num text-[34px] leading-tight font-bold">{value}</div>
       {sub && <div className="mt-1 text-[12px] text-white/45">{sub}</div>}
     </Card>
   )
@@ -436,14 +436,14 @@ function BreakdownTable({ breakdown, ai }: { breakdown: ReviewBreakdown; ai: str
                       <div className="h-1.5 w-32 overflow-hidden rounded bg-white/10">
                         <div className="h-full rounded" style={{ width: `${rate * 100}%`, background: HUE }} />
                       </div>
-                      <span className="font-mono">{(rate * 100).toFixed(1)}%</span>
+                      <span className="num">{(rate * 100).toFixed(1)}%</span>
                     </div>
                   </td>
                   <td className="py-1.5 text-right text-white/70">{r.bad}</td>
-                  <td className="py-1.5 text-right font-mono">
+                  <td className="py-1.5 text-right num">
                     {r.decisions ? `${((r.bad / r.decisions) * 100).toFixed(1)}%` : '—'}
                   </td>
-                  <td className="py-1.5 text-right font-mono">{r.avg_loss.toFixed(3)}</td>
+                  <td className="py-1.5 text-right num">{r.avg_loss.toFixed(3)}</td>
                 </tr>
               )
             })}

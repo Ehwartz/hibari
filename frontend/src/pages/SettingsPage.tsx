@@ -182,7 +182,7 @@ export const inputCls =
 export function SaveRow({ onSave, saved }: { onSave: () => void; saved: boolean }) {
   return (
     <div className="mt-6 flex items-center gap-3">
-      <button onClick={onSave} className="rounded-full bg-emerald-600 px-6 py-2 font-bold hover:bg-emerald-500">
+      <button onClick={onSave} className="btn-primary rounded-full px-6 py-2">
         保存
       </button>
       {saved && <span className="text-[13px] text-emerald-300">已保存</span>}
@@ -370,7 +370,7 @@ export function SettingsPage() {
                   <div className="mt-2 flex items-baseline justify-between text-[13px]">
                     <span className="text-white/70">温度</span>
                     <span>
-                      <span className="font-mono tabular-nums">{t.toFixed(2)}</span>
+                      <span className="num">{t.toFixed(2)}</span>
                       <span className="ml-2 text-white/50">{tempLabel(t)}</span>
                     </span>
                   </div>
@@ -396,7 +396,7 @@ export function SettingsPage() {
           <div className="flex items-baseline justify-between text-[13px]">
             <span className="text-white/80">AI 代打（AI 替你打）的温度</span>
             <span>
-              <span className="font-mono tabular-nums">{(settings.auto_temp ?? 0).toFixed(2)}</span>
+              <span className="num">{(settings.auto_temp ?? 0).toFixed(2)}</span>
               <span className="ml-2 text-white/50">{tempLabel(settings.auto_temp ?? 0)}</span>
             </span>
           </div>
@@ -462,7 +462,7 @@ export function SettingsPage() {
               bot_names: (settings.bot_names ?? DEFAULT_BOT_NAMES).map((n, i) => n.trim() || DEFAULT_BOT_NAMES[i]),
             })
           }
-          className="w-full rounded-full bg-emerald-600 py-2 font-bold hover:bg-emerald-500"
+          className="btn-primary w-full rounded-full py-2"
         >
           保存设置
         </button>
@@ -490,7 +490,7 @@ function SoundCard({ settings, set }: { settings: Settings; set: <K extends keyo
         <div className="flex items-center justify-between text-[13px] text-white/70">
           {label}
           <span className="flex items-center gap-2">
-            <span className="w-10 text-right font-mono text-white/55">{v === 0 ? '关' : `${Math.round(v * 100)}%`}</span>
+            <span className="w-10 text-right num text-white/55">{v === 0 ? '关' : `${Math.round(v * 100)}%`}</span>
             <button className="rounded-md bg-white/10 px-2 py-0.5 text-[12px] hover:bg-white/20" onClick={test}>
               试听
             </button>

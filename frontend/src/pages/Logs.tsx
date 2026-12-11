@@ -96,7 +96,7 @@ export function Logs() {
                 <tbody>
                   {data.games.map((g) => (
                     <tr key={g.id} className="border-b border-white/5 last:border-0 hover:bg-white/[0.03]">
-                      <td className="px-4 py-2.5 font-mono text-[13px] text-white/80">{formatDate(g.started_at)}</td>
+                      <td className="px-4 py-2.5 num text-[13px] text-white/80">{formatDate(g.started_at)}</td>
                       <td className="px-2 py-2.5 whitespace-nowrap">
                         {g.length === 'tonpuu' ? '东风' : '半庄'}
                         {g.autoplay !== 'none' && (
@@ -111,9 +111,9 @@ export function Logs() {
                       <td className="px-2 py-2.5">
                         {g.finished ? <RankBadge rank={g.rank} /> : <span className="text-white/40">未完成</span>}
                       </td>
-                      <td className="px-2 py-2.5 text-right font-mono tabular-nums">{g.scores[g.human]}</td>
+                      <td className="px-2 py-2.5 text-right num">{g.scores[g.human]}</td>
                       <td
-                        className={`px-2 py-2.5 text-right font-mono tabular-nums ${g.point >= 0 ? 'text-emerald-300' : 'text-rose-300'}`}
+                        className={`px-2 py-2.5 text-right num ${g.point >= 0 ? 'text-emerald-300' : 'text-rose-300'}`}
                       >
                         {g.point >= 0 ? '+' : ''}
                         {g.point.toFixed(1)}
@@ -156,7 +156,7 @@ export function Logs() {
                           <>
                             <a
                               href={`#/replay/${g.id}`}
-                              className="rounded-md bg-emerald-600/80 px-3 py-1 text-[13px] hover:bg-emerald-500"
+                              className="btn-primary rounded-md px-3 py-1 text-[13px]"
                             >
                               回放
                             </a>

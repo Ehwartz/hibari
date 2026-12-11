@@ -1,5 +1,43 @@
 @import "tailwindcss";
 
+/* Latin letters and digits in Inter (bundled, OFL; only the subsets in use are loaded); Chinese falls
+   through to the system's UI font (bundling a CJK font would add 10+ MB) */
+@theme {
+  --font-sans: "Inter Variable", system-ui, "PingFang SC", "Microsoft YaHei", "Noto Sans SC", sans-serif;
+}
+
+/* numbers that line up (scores, rates, counts): tabular figures in the UI font, not a code font */
+@utility num {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+}
+
+/* the main action on a screen: one look everywhere (shape and size stay with the caller) */
+@utility btn-primary {
+  color: #fff;
+  font-weight: 700;
+  background: linear-gradient(180deg, #1fc690 0%, #059669 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    0 1px 2px rgba(0, 0, 0, 0.45),
+    0 6px 16px -6px rgba(16, 185, 129, 0.6);
+  transition:
+    filter 120ms,
+    transform 120ms;
+  &:hover {
+    filter: brightness(1.08);
+  }
+  &:active {
+    transform: translateY(1px);
+  }
+  &:disabled {
+    opacity: 0.45;
+    filter: none;
+    transform: none;
+    cursor: not-allowed;
+  }
+}
+
 :root {
   --bg: #0b1310;
   --felt-1: #2a6b4f;
@@ -34,8 +72,23 @@ body,
 body {
   background: var(--bg-image) center / cover no-repeat fixed, var(--bg);
   color: #fff;
-  font-family: system-ui, "PingFang SC", "Microsoft YaHei", "Noto Sans SC", sans-serif;
+  font-family: var(--font-sans);
+  font-feature-settings: "cv11"; /* Inter: single-storey a, calmer in mixed Chinese text */
+  -webkit-font-smoothing: antialiased;
   user-select: none;
+}
+
+::selection {
+  background: rgba(16, 185, 129, 0.35);
+}
+:focus-visible {
+  outline: 2px solid rgba(52, 211, 153, 0.8);
+  outline-offset: 2px;
+}
+/* thin dark scrollbars instead of the light system ones */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.18) transparent;
 }
 
 .felt {

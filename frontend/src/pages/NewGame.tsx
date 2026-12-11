@@ -159,7 +159,7 @@ function BatchCard() {
             className="w-20 rounded-lg bg-white/10 px-3 py-1.5 text-[14px] ring-1 ring-white/10 outline-none focus:ring-emerald-400"
           />
           <span className="text-[13px] text-white/60">局</span>
-          <button onClick={start} className="ml-auto rounded-full bg-emerald-600 px-5 py-1.5 font-bold hover:bg-emerald-500">
+          <button onClick={start} className="btn-primary ml-auto rounded-full px-5 py-1.5">
             开始代打
           </button>
         </div>

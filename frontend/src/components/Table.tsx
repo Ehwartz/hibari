@@ -115,7 +115,7 @@ function DangerPopover({ d, side, pos }: { d: OpponentDanger; side: (typeof DANG
                     style={{ width: `${Math.min(100, (d.risk[k] / 0.15) * 100)}%`, background: side.color }}
                   />
                 </div>
-                <div className="font-mono text-[9px] text-white/70 tabular-nums">{(d.risk[k] * 100).toFixed(1)}</div>
+                <div className="num text-[9px] text-white/70">{(d.risk[k] * 100).toFixed(1)}</div>
               </div>
             ))}
           </div>
@@ -287,7 +287,7 @@ function GapPanel({ table, me, cx }: { table: TableState; me: number; cx: number
           <div className="flex items-baseline gap-2">
             <span className="text-white/55">{REL_NAME[rel(r.seat, me)]}</span>
             <span className="truncate">{table.names[r.seat]}</span>
-            <span className={`ml-auto font-mono font-bold tabular-nums ${r.need ? 'text-rose-300' : 'text-emerald-300'}`}>
+            <span className={`ml-auto num font-bold ${r.need ? 'text-rose-300' : 'text-emerald-300'}`}>
               {r.need ? `领先你 ${-r.gap}` : r.gap ? `落后你 ${r.gap}` : '同分'}
             </span>
           </div>

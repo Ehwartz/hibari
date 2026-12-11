@@ -75,7 +75,7 @@ export function UpdateCard() {
           {busy === 'check' ? '检测中…' : '检测更新'}
         </button>
         {found?.newer && !ready && (
-          <button className={`${btn} bg-emerald-600 hover:bg-emerald-500`} onClick={fetchUpdate} disabled={!!busy || loading}>
+          <button className={`btn-primary ${btn}`} onClick={fetchUpdate} disabled={!!busy || loading}>
             {git ? (busy === 'download' ? '拉取中…' : '拉取更新') : `下载更新${found.asset ? `（${MB(found.asset.size)}）` : ''}`}
           </button>
         )}

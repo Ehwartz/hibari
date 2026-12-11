@@ -102,7 +102,7 @@ export function UkeirePanel({ table, onClose }: { table: TableState; onClose: ()
                     {o.tiles.map((t) => (
                       <div key={t.tile} className="flex flex-col items-center gap-0.5">
                         <Tile tile={t.tile} w={26} />
-                        <span className={`font-mono text-[11px] tabular-nums ${t.left <= 1 ? 'text-rose-300' : 'text-white/60'}`}>×{t.left}</span>
+                        <span className={`num text-[11px] ${t.left <= 1 ? 'text-rose-300' : 'text-white/60'}`}>×{t.left}</span>
                       </div>
                     ))}
                     {o.tiles.length === 0 && <span className="text-[12px] text-white/40">没有能减少向听的进张</span>}

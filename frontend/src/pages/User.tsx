@@ -100,7 +100,7 @@ function Row({ k, v }: { k: string; v: string }) {
   return (
     <div className="flex justify-between">
       <span className="text-white/55">{k}</span>
-      <span className="font-mono tabular-nums">{v}</span>
+      <span className="num">{v}</span>
     </div>
   )
 }

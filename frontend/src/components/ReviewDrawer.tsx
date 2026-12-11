@@ -82,7 +82,7 @@ export function ReviewDrawer({
   const stat = (label: string, value: React.ReactNode, cls = '') => (
     <div className="rounded-lg bg-white/5 px-2.5 py-1.5">
       <div className="text-[11px] text-white/50">{label}</div>
-      <div className={`font-mono text-[18px] font-bold ${cls}`}>{value}</div>
+      <div className={`num text-[18px] font-bold ${cls}`}>{value}</div>
     </div>
   )
   return (
@@ -150,7 +150,7 @@ export function ReviewDrawer({
                   AI <Move label={d.best} />
                 </span>
               </span>
-              <span className={`font-mono tabular-nums ${d.actual_prob < BAD_PROB ? 'text-rose-300' : 'text-amber-300'}`}>
+              <span className={`num ${d.actual_prob < BAD_PROB ? 'text-rose-300' : 'text-amber-300'}`}>
                 −{gap.toFixed(2)}
               </span>
             </button>

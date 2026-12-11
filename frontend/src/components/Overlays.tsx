@@ -121,7 +121,7 @@ export function HintPanel({
                 {actual !== undefined && h.label === actual && (
                   <span className="rounded bg-white px-1 text-[11px] leading-[16px] font-bold text-black">你</span>
                 )}
-                <span className="ml-auto font-mono text-[12px] text-white/80 tabular-nums">
+                <span className="ml-auto num text-[12px] text-white/80">
                   {value ? value(h) : `${(h.prob * 100).toFixed(1)}%`}
                 </span>
               </div>
@@ -154,8 +154,8 @@ function ScoreChanges({ table, deltas }: { table: TableState; deltas: number[] }
           <div className="text-[12px] text-white/60">
             {SEAT_WIND[(s - table.oya + 4) % 4]} · {table.names[s]}
           </div>
-          <div className="font-mono text-[18px] tabular-nums">{table.scores[s]}</div>
-          <div className="font-mono text-[13px] tabular-nums">
+          <div className="num text-[18px]">{table.scores[s]}</div>
+          <div className="num text-[13px]">
             <Delta v={deltas[s]} />
           </div>
         </div>
@@ -237,7 +237,7 @@ export function ResultModal({ table, onClose }: { table: TableState; onClose?: (
                 </span>
               )}
               {limit && <span className="text-[22px] font-bold text-amber-300">{limit}</span>}
-              <span className="ml-auto font-mono text-[30px] font-bold text-amber-200 tabular-nums">
+              <span className="ml-auto num text-[30px] font-bold text-amber-200">
                 {h.deltas[h.actor]} 点
               </span>
             </div>
@@ -275,7 +275,7 @@ export function ResultModal({ table, onClose }: { table: TableState; onClose?: (
       <ScoreChanges table={table} deltas={total} />
       {onClose && (
         <div className="mt-5 text-right">
-          <button onClick={onClose} className="rounded-full bg-emerald-600 px-6 py-2 font-bold hover:bg-emerald-500">
+          <button onClick={onClose} className="btn-primary rounded-full px-6 py-2">
             确定
           </button>
         </div>
@@ -314,8 +314,8 @@ export function EndModal({
             >
               <span className="w-10 text-[26px] font-bold text-white/80">{rank + 1}</span>
               <span className="flex-1 text-[18px]">{table.names[s]}</span>
-              <span className="font-mono text-[22px] tabular-nums">{scores[s]}</span>
-              <span className={`w-20 text-right font-mono text-[16px] tabular-nums ${pt >= 0 ? 'text-emerald-300' : 'text-rose-300'}`}>
+              <span className="num text-[22px]">{scores[s]}</span>
+              <span className={`w-20 text-right num text-[16px] ${pt >= 0 ? 'text-emerald-300' : 'text-rose-300'}`}>
                 {pt >= 0 ? '+' : ''}
                 {pt.toFixed(1)}
               </span>
@@ -328,7 +328,7 @@ export function EndModal({
         <div className="mt-6 flex justify-end gap-3">
           {actions}
           {onClose && (
-            <button onClick={onClose} className="rounded-full bg-emerald-600 px-6 py-2 font-bold hover:bg-emerald-500">
+            <button onClick={onClose} className="btn-primary rounded-full px-6 py-2">
               返回
             </button>
           )}

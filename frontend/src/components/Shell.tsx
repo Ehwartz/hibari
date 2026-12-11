@@ -1,16 +1,17 @@
 import type { ReactNode } from 'react'
+import { ChartColumn, House, type LucideIcon, ScrollText, Settings, Swords, Target, UserRound } from 'lucide-react'
 import { assetUrl } from '../lib/api'
 import { useAppSettings } from '../lib/appearance'
 import { Avatar } from './Avatar'
 
-export const NAV = [
-  { href: '#/', label: '主页' },
-  { href: '#/new', label: '对局' },
-  { href: '#/logs', label: '牌谱' },
-  { href: '#/drill', label: '练习' },
-  { href: '#/stats', label: '数据' },
-  { href: '#/settings', label: '设置' },
-  { href: '#/user', label: '用户' },
+export const NAV: { href: string; label: string; icon: LucideIcon }[] = [
+  { href: '#/', label: '主页', icon: House },
+  { href: '#/new', label: '对局', icon: Swords },
+  { href: '#/logs', label: '牌谱', icon: ScrollText },
+  { href: '#/drill', label: '练习', icon: Target },
+  { href: '#/stats', label: '数据', icon: ChartColumn },
+  { href: '#/settings', label: '设置', icon: Settings },
+  { href: '#/user', label: '用户', icon: UserRound },
 ]
 
 function isCurrent(href: string) {
@@ -23,7 +24,7 @@ function Sidebar() {
   const name = settings?.player_name ?? null
 
   return (
-    <aside className="flex w-[210px] shrink-0 flex-col border-r border-white/10 bg-black/45">
+    <aside className="flex w-[210px] shrink-0 flex-col border-r border-white/[0.07] bg-gradient-to-b from-black/55 to-black/40">
       <a href="#/" className="flex items-center gap-3 px-5 pt-6 pb-5">
         <img src="/logo/hibari-small.svg" alt="" className="h-[46px] w-auto shrink-0" />
         <div>
@@ -37,12 +38,16 @@ function Sidebar() {
       <nav className="flex flex-col gap-1 px-3">
         {NAV.map((n) => {
           const on = isCurrent(n.href)
+          const Icon = n.icon
           return (
             <a
               key={n.href}
               href={n.href}
-              className={`rounded-lg px-4 py-2.5 text-[15px] tracking-wide transition ${on ? 'bg-emerald-600/25 text-white ring-1 ring-emerald-500/40' : 'text-white/65 hover:bg-white/10 hover:text-white'}`}
+              className={`relative flex items-center gap-3 rounded-lg px-4 py-2.5 text-[15px] tracking-wide transition ${on ? 'bg-emerald-500/[0.13] font-semibold text-white' : 'text-white/60 hover:bg-white/[0.06] hover:text-white'}`}
             >
+              {/* the current page: a lit bar on the left edge */}
+              {on && <span className="absolute top-2 bottom-2 left-0 w-[3px] rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,.7)]" />}
+              <Icon size={18} strokeWidth={on ? 2.2 : 1.8} className={on ? 'text-emerald-300' : 'text-white/45'} />
               {n.label}
             </a>
           )
@@ -74,7 +79,7 @@ export function Shell({ title, children, actions }: { title: string; children: R
       <main className="flex-1 overflow-auto">
         <div className="mx-auto max-w-[1100px] px-8 py-7">
           <div className="mb-5 flex items-center gap-3">
-            <h1 className="text-[22px] font-bold">{title}</h1>
+            <h1 className="text-[24px] font-bold tracking-wide">{title}</h1>
             <span className="flex-1" />
             {actions}
           </div>
@@ -86,7 +91,14 @@ export function Shell({ title, children, actions }: { title: string; children: R
 }
 
 export function Card({ children, className = '' }: { children: ReactNode; className?: string }) {
-  return <div className={`rounded-xl border border-white/10 bg-white/[0.04] p-5 ${className}`}>{children}</div>
+  // a raised surface: faint top-lit gradient, a hairline border, a soft shadow below
+  return (
+    <div
+      className={`rounded-[14px] border border-white/[0.08] bg-gradient-to-b from-white/[0.055] to-white/[0.025] p-5 shadow-[inset_0_1px_0_rgba(255,255,255,0.05),0_10px_28px_-14px_rgba(0,0,0,0.7)] ${className}`}
+    >
+      {children}
+    </div>
+  )
 }
 
 export function ErrorBox({ message }: { message: string }) {

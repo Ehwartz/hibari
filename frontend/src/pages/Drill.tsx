@@ -1,6 +1,7 @@
 // 何切练习: discard decisions from your reviewed games where you differed from the AI, replayed as quizzes.
 
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { ArrowLeft } from 'lucide-react'
 import { labelName, qGap, reviewHints } from '../components/ReplayViewer'
 import { Card, ErrorBox, Shell } from '../components/Shell'
 import { HintPanel } from '../components/Overlays'
@@ -60,7 +61,7 @@ function LabelChip({ label, prob }: { label: string; prob?: number }) {
   return (
     <span className="inline-flex items-center gap-1.5">
       {isTile(label) ? <Tile tile={label} w={20} /> : <span className="text-[13px]">{labelName(label)}</span>}
-      {prob !== undefined && <span className="font-mono text-[12px] text-white/55 tabular-nums">{Math.round(prob * 100)}%</span>}
+      {prob !== undefined && <span className="num text-[12px] text-white/55">{Math.round(prob * 100)}%</span>}
     </span>
   )
 }
@@ -185,7 +186,7 @@ export function Drill() {
         <div className="mt-5 flex items-center gap-3">
           <a
             href={n ? `#/drill/run?f=${filter}&n=${count}` : undefined}
-            className={`rounded-lg px-6 py-2.5 text-[15px] font-bold ${n ? 'bg-emerald-600 hover:bg-emerald-500' : 'cursor-not-allowed bg-white/10 text-white/40'}`}
+            className={`rounded-lg px-6 py-2.5 text-[15px] font-bold ${n ? 'btn-primary' : 'cursor-not-allowed bg-white/10 text-white/40'}`}
           >
             开始练习{n ? `（${n} 题，随机顺序）` : ''}
           </a>
@@ -425,7 +426,7 @@ export function DrillRun() {
           </div>
           <div className="mt-5 flex gap-3">
             <button
-              className="rounded-lg bg-emerald-600 px-5 py-2 font-bold hover:bg-emerald-500"
+              className="btn-primary rounded-lg px-5 py-2"
               onClick={() => {
                 setPos(0)
                 setAnswers([])
@@ -458,11 +459,11 @@ export function DrillRun() {
   return (
     <div className="flex h-full flex-col items-center">
       <div className="flex h-14 w-full shrink-0 items-center gap-3 border-b border-white/10 bg-black/40 px-4 text-white">
-        <a href="#/drill" className="mr-1 text-white/60 hover:text-white">
-          ←
+        <a href="#/drill" className="mr-1 text-white/60 hover:text-white" title="返回">
+          <ArrowLeft size={18} />
         </a>
         <span className="font-bold tracking-wide">何切练习</span>
-        <span className="font-mono text-[13px] text-white/60 tabular-nums">
+        <span className="num text-[13px] text-white/60">
           {pos + 1}/{queue.length}
         </span>
         <div className="h-1.5 w-40 overflow-hidden rounded bg-white/10">
@@ -540,7 +541,7 @@ export function DrillRun() {
                         </span>
                       </div>
                       <div className="flex flex-col gap-1.5">
-                        <button className="rounded-lg bg-emerald-600 px-4 py-2 font-bold hover:bg-emerald-500" onClick={next}>
+                        <button className="btn-primary rounded-lg px-4 py-2" onClick={next}>
                           {pos + 1 < queue.length ? '下一题' : '看结果'}
                         </button>
                         <a

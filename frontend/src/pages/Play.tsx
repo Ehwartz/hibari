@@ -441,7 +441,7 @@ export function Play({ gameId }: { gameId: string }) {
               对局还没有结束。可以保存已经打完的部分（记为未完成，可在「牌谱」里回放，不计入数据和练习），也可以直接放弃。
             </div>
             <div className="mt-5 flex flex-col gap-2">
-              <button className="rounded-lg bg-emerald-600 py-2 font-bold hover:bg-emerald-500" onClick={() => quit(true)}>
+              <button className="btn-primary rounded-lg py-2" onClick={() => quit(true)}>
                 保存牌谱并退出
               </button>
               <button className="rounded-lg bg-white/10 py-2 hover:bg-rose-700/80" onClick={() => quit(false)}>
@@ -524,7 +524,7 @@ export function Play({ gameId }: { gameId: string }) {
                   <a href={`#/replay/${gameId}`} className="rounded-full bg-white/10 px-5 py-2 font-bold hover:bg-white/20">
                     查看牌谱
                   </a>
-                  <a href="#/" className="rounded-full bg-emerald-600 px-6 py-2 font-bold hover:bg-emerald-500">
+                  <a href="#/" className="btn-primary rounded-full px-6 py-2">
                     返回主界面
                   </a>
                 </>
