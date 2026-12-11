@@ -22,13 +22,13 @@ jobs:
         include:
           - { os: windows-latest, target: win64 }
           - { os: ubuntu-24.04, target: linux-x86_64 } # Mortal's prebuilt libriichi needs glibc 2.39+
-          - { os: macos-14, target: macos-arm64 }
+          - { os: macos-15, target: macos-arm64 } # macos-14 was retired
     env:
       UV_PYTHON_PREFERENCE: only-managed # the package copies uv's standalone CPython, never a system one
       PYTHONUTF8: "1"
     steps:
       - uses: actions/checkout@v5
-      - uses: astral-sh/setup-uv@v6
+      - uses: astral-sh/setup-uv@v7
       - uses: actions/setup-node@v5
         with:
           node-version: 22
@@ -45,7 +45,7 @@ jobs:
       - name: Smoke test the package
         shell: bash
         run: uv run python -m scripts.smoke_release release/Hibari-*-${{ matrix.target }}.*
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v6
         with:
           name: Hibari-${{ matrix.target }}
           path: release/Hibari-*-${{ matrix.target }}.*
@@ -59,11 +59,11 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v5
+      - uses: actions/download-artifact@v7
         with:
           path: dist
           merge-multiple: true
-      - uses: softprops/action-gh-release@v2
+      - uses: softprops/action-gh-release@v3
         with:
           files: dist/*
           body: |

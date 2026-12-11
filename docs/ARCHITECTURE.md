@@ -902,7 +902,7 @@ out of the bundle.
     folder, and a quiz works;
   - with weights, an AI 代打 game and a review run too.
 - CI (`.github/workflows/ci.yml`) runs a matrix of windows-latest,
-  ubuntu-24.04 (glibc 2.39, for libriichi) and macos-14 (arm64). Each job runs `uv sync`, `npm ci`, the
+  ubuntu-24.04 (glibc 2.39, for libriichi) and macos-15 (arm64; macos-14 was retired). Each job runs `uv sync`, `npm ci`, the
   tests (the ones that need weights are skipped; see `tests/weights.py`),
   the package build, and the smoke test, then uploads the package as an
   artifact. A `v*` tag publishes the three packages as a GitHub release.
