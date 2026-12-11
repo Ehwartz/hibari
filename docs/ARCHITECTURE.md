@@ -578,6 +578,21 @@ React 19 + TypeScript + Vite 8 + Tailwind 4 in `frontend/`.
 - Tiles: [FluffyStuff/riichi-mahjong-tiles](https://github.com/FluffyStuff/riichi-mahjong-tiles)
   SVG faces (CC0) in `public/tiles/`, drawn over a CSS tile body. Haku gets a
   drawn frame (blank in this set).
+- Materials (all CSS, no image files; colours are the `--tile-*` and `--rim-*`
+  variables in `index.css`):
+  - A tile face has a slight vertical gradient and a bevel (inset highlight
+    on top, shade at the bottom). The edge below it is an ivory band over the
+    coloured back layer, like a real two-layer tile, plus a contact shadow.
+  - Tile backs have a gradient, an inner frame and the logo's skylark
+    (`.tile-bird`, a CSS mask) from 20 px wide up.
+  - The cloth gets a generated noise grain (`.felt::before`, an SVG
+    `feTurbulence` data URI) and soft light from above. The game table
+    (`.table-rim`) has a wooden rim: a gradient ring cut out with a mask.
+  - The centre panel is a recessed console. The turn is a lit strip along
+    that side. Riichi, honba and deposits are drawn as point sticks (1000:
+    one red dot; 100: two groups of four dots).
+  - Checked with headless Chrome screenshots of `/?frame=N#/preview`,
+    before and after.
 - Mock data: `uv run python -m scripts.export_mock --seed 12 --length hanchan`
   exports a Mortal ×4 game with seat-0 legal actions and hints. It also
   asserts that every Mortal decision is in `legal_actions`, which makes it a

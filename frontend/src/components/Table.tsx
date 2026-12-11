@@ -308,6 +308,31 @@ function GapPanel({ table, me, cx }: { table: TableState; me: number; cx: number
   )
 }
 
+/** A point stick: 1000 (one red dot, also the riichi stick) or 100 (two groups of four black dots). */
+function Stick({ kind, w, h }: { kind: 1000 | 100; w: number; h: number }) {
+  const dot = Math.max(2, Math.round(h * 0.62))
+  return (
+    <div
+      className="flex shrink-0 items-center justify-center rounded-full"
+      style={{
+        width: w,
+        height: h,
+        gap: Math.max(1, Math.round(h * 0.18)),
+        background: 'linear-gradient(180deg, #ffffff 0%, #f1efe9 55%, #d9d5cc 100%)',
+        boxShadow: '0 1px 2px rgba(0,0,0,.55), inset 0 -1px 0 rgba(0,0,0,.08)',
+      }}
+    >
+      {kind === 1000 ? (
+        <div className="rounded-full" style={{ width: dot + 1, height: dot + 1, background: 'radial-gradient(circle at 35% 35%, #ff5a6e, #c8102e 70%)' }} />
+      ) : (
+        [0, 1, 2, 3, 4, 5, 6, 7].map((i) => (
+          <div key={i} className="rounded-full bg-neutral-800" style={{ width: dot * 0.55, height: dot * 0.55, marginLeft: i === 4 ? h * 0.9 : 0 }} />
+        ))
+      )}
+    </div>
+  )
+}
+
 function CenterPanel({ table, me, cx }: { table: TableState; me: number; cx: number }) {
   const round = `${WIND_NAME[table.bakaze]}${table.kyoku}局`
   // mouse on the panel: the others' scores become the gap to yours, and the 点差 panel opens below
@@ -315,8 +340,17 @@ function CenterPanel({ table, me, cx }: { table: TableState; me: number; cx: num
   return (
     <>
     <div
-      className="absolute rounded-xl border border-white/10 bg-black/45 shadow-inner"
-      style={{ left: cx - 108, top: CY - 108, width: 216, height: 216 }}
+      className="absolute rounded-[20px]"
+      style={{
+        left: cx - 108,
+        top: CY - 108,
+        width: 216,
+        height: 216,
+        // a recessed console in the table: dark glass, a lit top edge, a shadow inside the bezel
+        background: 'radial-gradient(ellipse at 50% 30%, #1f2d28 0%, #111a17 60%, #0b120f 100%)',
+        boxShadow:
+          '0 0 0 4px rgba(0,0,0,.28), 0 0 0 5px rgba(255,255,255,.05), 0 8px 22px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.09), inset 0 -3px 10px rgba(0,0,0,.55)',
+      }}
       onMouseEnter={() => setGaps(true)}
       onMouseLeave={() => setGaps(false)}
     >
@@ -331,42 +365,62 @@ function CenterPanel({ table, me, cx }: { table: TableState; me: number; cx: num
             style={{ left: 108, top: 108, transform: `rotate(${-90 * r}deg)` }}
           >
             <div
-              className={`absolute flex items-center gap-2 font-mono text-[15px] ${isTurn ? 'text-amber-300' : 'text-white/85'}`}
-              style={{ left: -70, top: 74, width: 140, justifyContent: 'center' }}
+              className={`absolute flex items-center gap-2 text-[16px] font-semibold tracking-wide tabular-nums ${isTurn ? 'text-amber-200' : 'text-white/85'}`}
+              style={{ left: -70, top: 72, width: 140, justifyContent: 'center' }}
             >
               <span
-                className={`rounded px-1 text-[13px] font-bold ${wind === '东' ? 'bg-rose-600 text-white' : 'bg-white/15 text-white/80'}`}
+                className="flex h-[21px] w-[21px] items-center justify-center rounded-[5px] text-[13px] font-bold"
+                style={
+                  wind === '东'
+                    ? { background: 'linear-gradient(180deg, #f43f5e, #be123c)', color: '#fff', boxShadow: '0 0 8px rgba(244,63,94,.55), inset 0 1px 0 rgba(255,255,255,.3)' }
+                    : { background: 'rgba(255,255,255,.1)', color: 'rgba(255,255,255,.8)', boxShadow: 'inset 0 1px 0 rgba(255,255,255,.12)' }
+                }
               >
                 {wind}
               </span>
               {gaps && seat !== me ? (
-                <span className={`tabular-nums ${table.scores[seat] > table.scores[me] ? 'text-rose-300' : 'text-emerald-300'}`}>
+                <span className={table.scores[seat] > table.scores[me] ? 'text-rose-300' : 'text-emerald-300'}>
                   {table.scores[seat] - table.scores[me] > 0 ? '+' : ''}
                   {table.scores[seat] - table.scores[me]}
                 </span>
               ) : (
-                <span className="tabular-nums">{table.scores[seat]}</span>
+                <span>{table.scores[seat]}</span>
               )}
             </div>
-            {isTurn && <div className="absolute rounded-full bg-amber-300/80" style={{ left: -60, top: 102, width: 120, height: 3 }} />}
+            {/* whose turn: a lit strip along that side of the console */}
+            <div
+              className="absolute rounded-full transition-opacity duration-200"
+              style={{
+                left: -62,
+                top: 100,
+                width: 124,
+                height: 3,
+                opacity: isTurn ? 1 : 0,
+                background: 'linear-gradient(90deg, transparent, #fcd34d 20%, #fde68a 50%, #fcd34d 80%, transparent)',
+                boxShadow: '0 0 10px 1px rgba(252,211,77,.6)',
+              }}
+            />
             {table.seats[seat].riichiAccepted && (
-              <div
-                className="absolute flex items-center justify-center rounded-sm bg-white shadow"
-                style={{ left: -48, top: 60, width: 96, height: 7 }}
-              >
-                <div className="h-1.5 w-1.5 rounded-full bg-rose-600" />
+              <div className="absolute" style={{ left: -48, top: 56 }}>
+                <Stick kind={1000} w={96} h={8} />
               </div>
             )}
           </div>
         )
       })}
-      <div className="absolute inset-x-0 top-[62px] text-center">
-        <div className="text-[22px] font-bold tracking-wider text-white">{round}</div>
-        <div className="mt-1 flex justify-center gap-3 text-[12px] text-white/70">
-          <span>{table.honba} 本场</span>
-          <span>供托 {table.kyotaku}</span>
+      <div className="absolute inset-x-0 top-[60px] text-center">
+        <div className="text-[23px] font-bold tracking-[0.12em] text-white [text-shadow:0_1px_6px_rgba(0,0,0,.5)]">{round}</div>
+        <div className="mt-1.5 flex items-center justify-center gap-3 text-[12px] font-semibold text-white/75 tabular-nums">
+          <span className="flex items-center gap-1" title={`${table.honba} 本场`}>
+            <Stick kind={100} w={30} h={5} />×{table.honba}
+          </span>
+          <span className="flex items-center gap-1" title={`供托 ${table.kyotaku}`}>
+            <Stick kind={1000} w={30} h={5} />×{table.kyotaku}
+          </span>
         </div>
-        <div className="mt-1.5 text-[13px] text-emerald-200/90">余 {table.tilesLeft}</div>
+        <div className="mx-auto mt-2 w-fit rounded-full bg-emerald-400/10 px-2.5 py-[1px] text-[12.5px] text-emerald-200/90 tabular-nums ring-1 ring-emerald-300/15">
+          余 {table.tilesLeft}
+        </div>
       </div>
     </div>
     {gaps && table.started && <GapPanel table={table} me={me} cx={cx} />}
@@ -377,8 +431,16 @@ function CenterPanel({ table, me, cx }: { table: TableState; me: number; cx: num
 function DoraPanel({ table }: { table: TableState }) {
   const markers = [...table.doraMarkers, ...Array(5 - table.doraMarkers.length).fill('?')]
   return (
-    <div className="absolute rounded-xl bg-black/35 px-3 py-2.5" style={{ left: 18, top: 18 }}>
-      <div className="mb-1.5 text-[12px] text-white/60">宝牌指示牌</div>
+    <div
+      className="absolute rounded-xl px-3 py-2.5"
+      style={{
+        left: 26,
+        top: 26,
+        background: 'linear-gradient(180deg, rgba(0,0,0,.34), rgba(0,0,0,.24))',
+        boxShadow: 'inset 0 1px 3px rgba(0,0,0,.45), 0 1px 0 rgba(255,255,255,.06)',
+      }}
+    >
+      <div className="mb-1.5 text-[12px] tracking-wide text-white/60">宝牌指示牌</div>
       <div className="flex gap-[3px]">
         {markers.slice(0, 5).map((t, i) => (
           <Tile key={i} tile={t} w={30} back={t === '?'} />
@@ -471,7 +533,7 @@ export function Table({
   })
 
   return (
-    <div className="felt relative overflow-hidden rounded-[28px]" style={{ width, height: STAGE_H }}>
+    <div className="felt table-rim relative overflow-hidden rounded-[28px]" style={{ width, height: STAGE_H }}>
       <DoraPanel table={table} />
       <CenterPanel table={table} me={me} cx={cx} />
 

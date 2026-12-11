@@ -33,6 +33,12 @@ export function Tile({ tile, w, back, sideways, dim, highlight, mark, deal, wait
   const hidden = back || tile === '?'
   const face = hidden ? null : faceUrl(tile)
   const depth = Math.max(2, Math.round(w / 14))
+  // the edge below the face: an ivory band, then the coloured back layer (face-up tiles)
+  const ivory = Math.max(1, Math.round(depth * 0.5))
+  const bevel = Math.max(1, Math.round(w / 36))
+  const edge = hidden
+    ? `0 ${depth}px 0 var(--tile-back-edge)`
+    : `0 ${ivory}px 0 var(--tile-edge), 0 ${depth}px 0 var(--tile-back-lo)`
   const inner = (
     <div
       className="relative overflow-hidden"
@@ -40,10 +46,18 @@ export function Tile({ tile, w, back, sideways, dim, highlight, mark, deal, wait
         width: w,
         height: h,
         borderRadius: w * 0.12,
-        background: hidden ? 'var(--tile-back)' : 'var(--tile-face)',
-        boxShadow: wait
-          ? `0 ${depth}px 0 #10b981, 0 ${depth + 1}px ${depth * 2.5}px rgba(52,211,153,.6)`
-          : `0 ${depth}px 0 ${hidden ? 'var(--tile-back-edge)' : 'var(--tile-edge)'}, 0 ${depth + 2}px ${depth * 2}px rgba(0,0,0,.35)`,
+        background: hidden
+          ? 'linear-gradient(160deg, var(--tile-back-hi) 0%, var(--tile-back) 42%, var(--tile-back-lo) 100%)'
+          : 'linear-gradient(172deg, var(--tile-face-hi) 0%, var(--tile-face) 48%, var(--tile-face-lo) 100%)',
+        boxShadow: [
+          // bevel: a highlight along the top, a little shade along the bottom
+          `inset 0 ${bevel}px 0 rgba(255,255,255,${hidden ? 0.4 : 0.9})`,
+          `inset 0 -${bevel}px ${bevel * 2}px rgba(${hidden ? '0,0,0,.22' : '110,80,30,.16'})`,
+          wait ? `0 ${depth}px 0 #10b981` : edge,
+          // contact shadow + soft shadow on the cloth
+          wait ? `0 ${depth + 1}px ${depth * 2.5}px rgba(52,211,153,.6)` : `0 ${depth + 1}px 1px rgba(0,0,0,.35)`,
+          `0 ${depth + 2}px ${depth * 2.5}px rgba(0,0,0,.3)`,
+        ].join(', '),
       }}
     >
       {face && (
@@ -63,10 +77,13 @@ export function Tile({ tile, w, back, sideways, dim, highlight, mark, deal, wait
         />
       )}
       {hidden && (
-        <div
-          className="absolute inset-[12%] rounded-[18%] opacity-40"
-          style={{ border: `${Math.max(1, w / 24)}px solid var(--tile-back-mark)` }}
-        />
+        <>
+          <div
+            className="absolute inset-[10%] rounded-[16%] opacity-30"
+            style={{ border: `${Math.max(1, w / 30)}px solid var(--tile-back-mark)` }}
+          />
+          {w >= 20 && <div className="tile-bird absolute inset-[24%] opacity-35" style={{ background: 'var(--tile-back-mark)' }} />}
+        </>
       )}
       {highlight && <div className="absolute inset-0 rounded-[inherit] bg-amber-200/20 ring-2 ring-amber-400 ring-inset" />}
       {dim && <div className="absolute inset-0 bg-black/45" />}
