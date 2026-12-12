@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Card, ErrorBox, Shell } from '../components/Shell'
+import { Card, EmptyState, ErrorBox, Shell } from '../components/Shell'
 import { type GameMeta, type ReviewBreakdown, type StatsResponse, api } from '../lib/api'
 import { useAppSettings } from '../lib/appearance'
 import { formatDate } from './Logs'
@@ -121,7 +121,7 @@ export function Stats() {
       </div>
 
       {all && all.length === 0 ? (
-        <Card>还没有已完成的对局。打完一局后这里会显示统计。</Card>
+        <EmptyState title="还没有数据" text="打完一局后，这里会显示顺位、和了、放铳等统计；复盘过的对局还有与 AI 的一致率走势。" href="#/new" action="开始对局" />
       ) : !s ? (
         <Card>{data ? '所选范围内没有对局。' : '统计中…'}</Card>
       ) : (

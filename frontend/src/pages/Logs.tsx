@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { Card, ErrorBox, Shell } from '../components/Shell'
+import { ScrollText } from 'lucide-react'
+import { Card, EmptyState, ErrorBox, Shell } from '../components/Shell'
 import { type GameMeta, api } from '../lib/api'
 
 export function formatDate(iso: string) {
@@ -77,7 +78,7 @@ export function Logs() {
             保存位置：<span className="font-mono text-white/75">{data.folder}</span>（可在「设置」中修改）
           </div>
           {data.games.length === 0 ? (
-            <Card>还没有牌谱。打完一局后会自动保存在这里。</Card>
+            <EmptyState title="还没有牌谱" text="每局打完会自动保存在这里，可以回放，也可以让 AI 复盘。" href="#/new" action="开始对局" />
           ) : (
             <Card className="p-0">
               <table className="w-full text-[14px]">
@@ -156,13 +157,14 @@ export function Logs() {
                           <>
                             <a
                               href={`#/replay/${g.id}`}
-                              className="btn-primary rounded-md px-3 py-1 text-[13px]"
+                              className="inline-flex items-center gap-1 rounded-md bg-white/10 px-3 py-1 align-middle text-[13px] hover:bg-white/20"
                             >
+                              <ScrollText size={14} />
                               回放
                             </a>
                             <button
                               onClick={() => setConfirm(g.id)}
-                              className="ml-2 rounded-md bg-white/10 px-3 py-1 text-[13px] hover:bg-rose-700/70"
+                              className="ml-2 rounded-md bg-white/10 px-3 py-1 align-middle text-[13px] hover:bg-rose-700/70"
                             >
                               删除
                             </button>

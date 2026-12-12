@@ -78,11 +78,14 @@ export function Shell({ title, children, actions }: { title: string; children: R
       <Sidebar />
       <main className="flex-1 overflow-auto">
         <div className="mx-auto max-w-[1100px] px-8 py-7">
-          <div className="mb-5 flex items-center gap-3">
-            <h1 className="text-[24px] font-bold tracking-wide">{title}</h1>
-            <span className="flex-1" />
-            {actions}
-          </div>
+          {/* a page with its own heading (the home page's hero) passes an empty title */}
+          {(title || actions) && (
+            <div className="mb-5 flex items-center gap-3">
+              <h1 className="text-[24px] font-bold tracking-wide">{title}</h1>
+              <span className="flex-1" />
+              {actions}
+            </div>
+          )}
           {children}
         </div>
       </main>
@@ -91,10 +94,13 @@ export function Shell({ title, children, actions }: { title: string; children: R
 }
 
 export function Card({ children, className = '' }: { children: ReactNode; className?: string }) {
-  // a raised surface: faint top-lit gradient, a hairline border, a soft shadow below
+  // a raised surface: faint top-lit gradient, a hairline border, a soft shadow below.
+  // Default padding unless the caller sets its own (two padding classes would fight: the CSS order wins,
+  // not the class order, so `p-0` next to `p-5` did nothing).
+  const pad = /(^|\s)p[xytrbl]?-/.test(className) ? '' : 'p-5'
   return (
     <div
-      className={`rounded-[14px] border border-white/[0.08] bg-gradient-to-b from-white/[0.055] to-white/[0.025] p-5 shadow-[inset_0_1px_0_rgba(255,255,255,0.05),0_10px_28px_-14px_rgba(0,0,0,0.7)] ${className}`}
+      className={`rounded-[14px] border border-white/[0.08] bg-gradient-to-b from-white/[0.055] to-white/[0.025] ${pad} shadow-[inset_0_1px_0_rgba(255,255,255,0.05),0_10px_28px_-14px_rgba(0,0,0,0.7)] ${className}`}
     >
       {children}
     </div>
@@ -103,4 +109,20 @@ export function Card({ children, className = '' }: { children: ReactNode; classN
 
 export function ErrorBox({ message }: { message: string }) {
   return <div className="rounded-lg bg-rose-900/50 px-4 py-3 text-[14px] text-rose-100">{message}</div>
+}
+
+/** Nothing to show yet: the logo, what this place will hold, and where to go. */
+export function EmptyState({ title, text, href, action }: { title: string; text: string; href?: string; action?: string }) {
+  return (
+    <Card className="flex flex-col items-center px-6 py-10 text-center">
+      <img src="/logo/hibari-small.svg" alt="" className="h-16 w-auto opacity-60" />
+      <div className="mt-3 text-[16px] font-semibold text-white/85">{title}</div>
+      <div className="mt-1 max-w-[420px] text-[13px] leading-relaxed text-white/50">{text}</div>
+      {href && action && (
+        <a href={href} className="btn-primary mt-4 rounded-full px-5 py-1.5 text-[14px]">
+          {action}
+        </a>
+      )}
+    </Card>
+  )
 }

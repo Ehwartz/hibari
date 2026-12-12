@@ -607,6 +607,20 @@ React 19 + TypeScript + Vite 8 + Tailwind 4 in `frontend/`.
     lit bar on the current page; replay and drill headers use icons
     instead of ⏮ ◀ ▶ characters.
   - Global: thin dark scrollbars, an emerald focus ring and selection.
+- Pages:
+  - **主页**: a hero on the table cloth (greeting, 开始半庄 as the one
+    primary button, 东风战 beside it, a few tilted tiles with the
+    one-bamboo bird), four headline tiles with icons, 近期顺位 (rank badges
+    of the last 20 games you played yourself, each linking to its replay)
+    and the recent games with a 代打 tag and the review agreement.
+  - `Shell` draws no heading when the title is empty (the hero has its own).
+  - `Card` adds its default padding only when the caller sets none: next to
+    `p-5`, a `p-0` lost (CSS order decides, not class order).
+  - `EmptyState` (logo, title, what will be here, a link onward) for no
+    games on 主页, 牌谱 and 数据. Row actions in lists are neutral buttons
+    with icons; `btn-primary` stays for the page's main action.
+  - Screenshots with data come from a backend run with `HIBARI_DATA` in a
+    temporary folder (batch AI games, then reviewed), never from `data/`.
 - Motion (skipped when the system asks for reduced motion, `lib/motion.ts`):
   - **Discard flight** (`Table`): the river copy is drawn at once, marked
     `data-newest`, and animated from the invisible hand slot
