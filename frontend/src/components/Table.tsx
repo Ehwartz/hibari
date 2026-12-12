@@ -1,10 +1,11 @@
-import { type ReactNode, useEffect, useState } from 'react'
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { DANGER_SIDES, DANGER_TRACK, type OpponentDanger } from '../lib/danger'
 import { type SeatView, type TableState, arrange } from '../lib/table'
 import { KINDS, SEAT_WIND, type Tile as TileT, WIND_NAME, deaka } from '../lib/tiles'
 import { Avatar } from './Avatar'
 import { Tile } from './Tile'
 import { Hand, type Leaving, Melds, River, type TileInfo, WaitTiles } from './TableParts'
+import { reducedMotion } from '../lib/motion'
 import type { Wait } from '../lib/waits'
 import { type WinWay, comebacks } from '../lib/points'
 
@@ -20,6 +21,7 @@ const OPP_MELD_W = 27
 const OWN_W = 58
 const OWN_MELD_W = 42
 const DISCARD_MS = 520
+const FLY_MS = 300
 
 const OWN_AVATAR = 72
 const OPP_AVATAR = 50
@@ -497,13 +499,45 @@ export function Table({
     const open = waitsOpen.includes(seat)
     return { w, open, onToggle: () => setWaitsOpen((o) => (open ? o.filter((x) => x !== seat) : [...o, seat])) }
   }
-  const [fx, setFx] = useState<DiscardFx | null>(null)
+  // the discard animation runs for DISCARD_MS after a new discardFx; derived in render (not copied into
+  // state by an effect), so the first frame already shows it
+  const [doneKey, setDoneKey] = useState<number | null>(null)
+  const fx = discardFx && discardFx.key !== doneKey ? discardFx : null
   useEffect(() => {
-    setFx(discardFx ?? null)
     if (!discardFx) return
-    const t = setTimeout(() => setFx(null), DISCARD_MS)
+    const t = setTimeout(() => setDoneKey(discardFx.key), DISCARD_MS)
     return () => clearTimeout(t)
   }, [discardFx?.key])
+
+  // The discarded tile flies from its slot in the hand to its place in the river. The river copy is
+  // drawn at once and animated from the (invisible) hand slot: the offset is measured on screen, then
+  // turned into the river's frame (undo the stage scale and the seat's rotation).
+  const root = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    if (!fx || !root.current || reducedMotion()) return
+    const from = root.current.querySelector<HTMLElement>(`[data-leaving="${fx.key}"]`)
+    const to = root.current.querySelector<HTMLElement>(`[data-river="${fx.actor}"] [data-newest]`)
+    if (!from || !to) return
+    const scale = root.current.getBoundingClientRect().width / root.current.offsetWidth || 1
+    const a = from.getBoundingClientRect()
+    const b = to.getBoundingClientRect()
+    const dx = (a.left + a.width / 2 - b.left - b.width / 2) / scale
+    const dy = (a.top + a.height / 2 - b.top - b.height / 2) / scale
+    const t = (Math.PI / 2) * rel(fx.actor, me)
+    const x = dx * Math.cos(t) - dy * Math.sin(t)
+    const y = dx * Math.sin(t) + dy * Math.cos(t)
+    const size = Math.max(a.width, a.height) / Math.max(b.width, b.height)
+    to.animate(
+      [
+        { transform: `translate(${x}px, ${y}px) scale(${size})` },
+        { transform: `translate(${x * 0.08}px, ${y * 0.08}px) scale(1.06)`, offset: 0.8 },
+        { transform: 'none' },
+      ],
+      { duration: FLY_MS, easing: 'cubic-bezier(.25,.7,.35,1)' },
+    )
+    // once per discard: fx is a new object on every render, so keying on it would replay the flight
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fx?.key])
 
   // While a discard animates, the actor's hand is drawn as it was before it.
   const handOf = (seat: number) => {
@@ -533,7 +567,7 @@ export function Table({
   })
 
   return (
-    <div className="felt table-rim relative overflow-hidden rounded-[28px]" style={{ width, height: STAGE_H }}>
+    <div ref={root} className="felt table-rim relative overflow-hidden rounded-[28px]" style={{ width, height: STAGE_H }}>
       <DoraPanel table={table} />
       <CenterPanel table={table} me={me} cx={cx} />
 
@@ -543,13 +577,12 @@ export function Table({
         const last = table.lastDiscard?.actor === seat ? table.lastDiscard.index : null
         return (
           <Rotated key={seat} r={r} cx={cx}>
-            <div className="absolute" style={{ left: -108, top: 116 }}>
+            <div className="absolute" style={{ left: -108, top: 116 }} data-river={seat}>
               <River
                 river={s.river}
                 w={RIVER_W}
                 lastIndex={last}
                 showTsumogiri={showTsumogiri}
-                hideLast={fx?.actor === seat}
                 mark={mark}
               />
             </div>

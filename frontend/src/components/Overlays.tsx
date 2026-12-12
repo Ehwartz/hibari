@@ -7,6 +7,7 @@ import { Tile } from './Tile'
 import { Melds } from './TableParts'
 import type { Settings } from '../lib/api'
 import { gamePoint, ptRuleText } from '../lib/pt'
+import { delay, useCountUp } from '../lib/motion'
 
 // -- action bar ---------------------------------------------------------------
 
@@ -146,11 +147,21 @@ function Delta({ v }: { v: number }) {
   return <span className={v > 0 ? 'text-emerald-300' : 'text-rose-300'}>{v > 0 ? `+${v}` : v}</span>
 }
 
-function ScoreChanges({ table, deltas }: { table: TableState; deltas: number[] }) {
+/** A point total counting up (the hand's value on the result screen). */
+function CountUp({ value, wait }: { value: number; wait: number }) {
+  return <>{useCountUp(value, wait)}</>
+}
+
+/** `at`: when the four boxes appear (ms after the screen opens), one after another. */
+function ScoreChanges({ table, deltas, at }: { table: TableState; deltas: number[]; at?: number }) {
   return (
     <div className="mt-4 grid grid-cols-4 gap-2 border-t border-white/10 pt-4">
       {[0, 1, 2, 3].map((s) => (
-        <div key={s} className="rounded-lg bg-white/5 px-3 py-2 text-center">
+        <div
+          key={s}
+          className={`rounded-lg bg-white/5 px-3 py-2 text-center ${at !== undefined ? 'reveal' : ''}`}
+          style={at !== undefined ? delay(at + s * 70) : undefined}
+        >
           <div className="text-[12px] text-white/60">
             {SEAT_WIND[(s - table.oya + 4) % 4]} · {table.names[s]}
           </div>
@@ -166,8 +177,8 @@ function ScoreChanges({ table, deltas }: { table: TableState; deltas: number[] }
 
 function Modal({ children }: { children: React.ReactNode }) {
   return (
-    <div className="absolute inset-0 z-20 flex items-center justify-center bg-black/55 backdrop-blur-[2px]">
-      <div className="max-h-[820px] w-[820px] overflow-auto rounded-2xl border border-white/15 bg-[#13241c]/95 p-6 text-white shadow-2xl">
+    <div className="fade-in absolute inset-0 z-20 flex items-center justify-center bg-black/55 backdrop-blur-[2px]">
+      <div className="modal-in max-h-[820px] w-[820px] overflow-auto rounded-2xl border border-white/15 bg-[#13241c]/95 p-6 text-white shadow-2xl">
         {children}
       </div>
     </div>
@@ -178,15 +189,27 @@ export function ResultModal({ table, onClose }: { table: TableState; onClose?: (
   const total = [0, 1, 2, 3].map((s) =>
     table.horas.reduce((acc, h) => acc + h.deltas[s], 0) + (table.ryukyoku?.deltas[s] ?? 0),
   )
+  // staged reveal: name, then the hand tile by tile, the winning tile, dora, each yaku, the total;
+  // a second winner (double ron) follows the first. Times in ms after the screen opens.
+  const YAKU_AT = 650
+  const YAKU_STEP = 110
+  const starts: number[] = []
+  let end = 120
+  for (const h of table.horas) {
+    starts.push(end)
+    end += YAKU_AT + h.yaku.length * YAKU_STEP + 650
+  }
   return (
     <Modal>
       {table.horas.map((h, i) => {
         const yakuman = h.yaku.some(([n]) => YAKUMAN.has(n))
         const limit = limitName(h.han, h.fu, yakuman)
         const tsumo = h.actor === h.target
+        const t0 = starts[i]
+        const sumAt = t0 + YAKU_AT + h.yaku.length * YAKU_STEP + 80
         return (
           <div key={i} className={i > 0 ? 'mt-6 border-t border-white/10 pt-6' : ''}>
-            <div className="flex items-baseline gap-3">
+            <div className="reveal flex items-baseline gap-3" style={delay(t0)}>
               <span className="text-[26px] font-bold">{table.names[h.actor]}</span>
               <span className={`rounded px-2 py-0.5 text-[15px] font-bold ${tsumo ? 'bg-rose-600' : 'bg-orange-600'}`}>
                 {tsumo ? '自摸' : '荣和'}
@@ -196,13 +219,19 @@ export function ResultModal({ table, onClose }: { table: TableState; onClose?: (
             <div className="mt-4 flex items-end gap-4">
               <div className="flex items-end gap-px">
                 {h.hand.map((t, j) => (
-                  <Tile key={j} tile={t} w={40} />
+                  <div key={j} className="rise" style={delay(t0 + 80 + j * 22)}>
+                    <Tile tile={t} w={40} />
+                  </div>
                 ))}
               </div>
-              <Tile tile={h.pai} w={40} highlight />
-              <Melds melds={h.melds} actor={h.actor} w={34} />
+              <div className="pop" style={delay(t0 + 80 + h.hand.length * 22 + 60)}>
+                <Tile tile={h.pai} w={40} highlight />
+              </div>
+              <div className="reveal" style={delay(t0 + 120)}>
+                <Melds melds={h.melds} actor={h.actor} w={34} />
+              </div>
             </div>
-            <div className="mt-4 flex gap-6 text-[12px] text-white/60">
+            <div className="reveal mt-4 flex gap-6 text-[12px] text-white/60" style={delay(t0 + YAKU_AT - 150)}>
               <div>
                 宝牌
                 <div className="mt-1 flex gap-px">
@@ -223,22 +252,26 @@ export function ResultModal({ table, onClose }: { table: TableState; onClose?: (
               )}
             </div>
             <div className="mt-4 grid grid-cols-2 gap-x-10 gap-y-1 text-[16px]">
-              {h.yaku.map(([name, han]) => (
-                <div key={name} className="flex justify-between border-b border-white/5 py-0.5">
+              {h.yaku.map(([name, han], k) => (
+                <div key={name} className="reveal flex justify-between border-b border-white/5 py-0.5" style={delay(t0 + YAKU_AT + k * YAKU_STEP)}>
                   <span>{yakuName(name)}</span>
                   <span className="text-white/70">{YAKUMAN.has(name) ? '役满' : `${han} 番`}</span>
                 </div>
               ))}
             </div>
-            <div className="mt-4 flex items-baseline gap-4">
+            <div className="reveal mt-4 flex items-baseline gap-4" style={delay(sumAt)}>
               {!yakuman && (
                 <span className="text-[18px] text-white/80">
                   {h.han} 番 {h.fu} 符
                 </span>
               )}
-              {limit && <span className="text-[22px] font-bold text-amber-300">{limit}</span>}
+              {limit && (
+                <span className="pop text-[22px] font-bold text-amber-300" style={delay(sumAt + 120)}>
+                  {limit}
+                </span>
+              )}
               <span className="ml-auto num text-[30px] font-bold text-amber-200">
-                {h.deltas[h.actor]} 点
+                <CountUp value={h.deltas[h.actor]} wait={sumAt} /> 点
               </span>
             </div>
           </div>
@@ -249,7 +282,7 @@ export function ResultModal({ table, onClose }: { table: TableState; onClose?: (
           <div className="text-[26px] font-bold">{RYUKYOKU_NAME[table.ryukyoku.reason] ?? table.ryukyoku.reason}</div>
           <div className="mt-4 flex flex-col gap-3">
             {[0, 1, 2, 3].map((s) => (
-              <div key={s} className="flex items-center gap-4">
+              <div key={s} className="reveal flex items-center gap-4" style={delay(150 + s * 110)}>
                 <span className="w-24 text-[14px]">{table.names[s]}</span>
                 <span
                   className={`w-12 rounded px-1.5 text-center text-[13px] ${table.ryukyoku!.tenpai[s] ? 'bg-emerald-600' : 'bg-white/10 text-white/50'}`}
@@ -272,7 +305,7 @@ export function ResultModal({ table, onClose }: { table: TableState; onClose?: (
           </div>
         </div>
       )}
-      <ScoreChanges table={table} deltas={total} />
+      <ScoreChanges table={table} deltas={total} at={table.horas.length ? end - 350 : 650} />
       {onClose && (
         <div className="mt-5 text-right">
           <button onClick={onClose} className="btn-primary rounded-full px-6 py-2">

@@ -569,8 +569,9 @@ React 19 + TypeScript + Vite 8 + Tailwind 4 in `frontend/`.
 
 - Tsumogiri vs tedashi: during play the difference is shown **on the
   discard action**, not on the river tile. For ~0.5 s the actor's hand is
-  drawn as it was before the discard; the leaving tile lifts out from its
-  slot (no text label). Tsumogiri uses the separate drawn tile;
+  drawn as it was before the discard, with the leaving tile's slot empty,
+  and the tile flies from that slot to its place in the river (no text
+  label). Tsumogiri uses the separate drawn tile;
   tedashi uses the tile's position in the hand, or a stable pseudo-random
   slot for hidden hands, since the real slot is not in the event stream.
   In review the 摸切明暗 toggle darkens tsumogiri tiles in the rivers. Called
@@ -606,6 +607,43 @@ React 19 + TypeScript + Vite 8 + Tailwind 4 in `frontend/`.
     lit bar on the current page; replay and drill headers use icons
     instead of ⏮ ◀ ▶ characters.
   - Global: thin dark scrollbars, an emerald focus ring and selection.
+- Motion (skipped when the system asks for reduced motion, `lib/motion.ts`):
+  - **Discard flight** (`Table`): the river copy is drawn at once, marked
+    `data-newest`, and animated from the invisible hand slot
+    (`data-leaving`) with the Web Animations API, 300 ms with a small
+    settle. The offset is measured on screen and turned into the river's
+    frame: divide by the stage scale, undo the seat's rotation. The
+    discard effect is derived in render from `discardFx.key`, so the first
+    frame already has it.
+  - **Hand rearranging** (`Hand`, FLIP): each tile has an id (kind + copy
+    number), so React keeps its element. After every render, tiles whose
+    layout x changed slide from the old place. Layout x is `offsetLeft`
+    summed up to the hand's root (which is `relative`), so the stage scale,
+    hover lifts and running animations don't change it. One `offsetLeft`
+    is not enough: while the drawn slot slides in, its transform makes it
+    the tile's offsetParent (x = 0), and the next render after the
+    animation then slid the drawn tile in from the hand's left end (found
+    2026-12-12, hovering the drawn tile). A move longer than 1.5 tiles (the drawn
+    tile going to its place) arcs up over the others. Not used for hidden
+    hands, the deal or manual arrangement.
+  - **Draw** (`Hand`): when the drawn slot was empty at the last render
+    and now holds a tile, the slot slides in from the table's centre (local
+    −y in every seat's frame), for hidden hands too. That tile is left out
+    of the FLIP slides: its id can match a tile that was elsewhere a moment
+    ago (you just discarded the same kind).
+  - **Calls** (`Melds`): when there is exactly one more set than at the
+    last render, it slides in from the hand's side and its called tile
+    pops; when a pon became a kakan, the added tile drops onto it. A jump in
+    the replay (several changes) and the result screen (first render) don't
+    animate.
+  - **Result screen**: the dialog fades in; the name, each hand tile, the
+    winning tile, dora, each yaku and the total follow on one time line
+    (`.reveal` / `.rise` / `.pop` with a `--d` delay), the points count up,
+    then the four score boxes. A double ron's second win follows the first.
+  - Checked with `Animation.setPlaybackRate` (1/30) over the DevTools
+    protocol and screenshots during the motion. Timers (`setTimeout`,
+    the count-up) run in real time there, so only CSS / WAAPI motion is
+    slowed.
 - Mock data: `uv run python -m scripts.export_mock --seed 12 --length hanchan`
   exports a Mortal ×4 game with seat-0 legal actions and hints. It also
   asserts that every Mortal decision is in `legal_actions`, which makes it a
