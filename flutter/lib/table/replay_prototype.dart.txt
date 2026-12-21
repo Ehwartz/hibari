@@ -1,0 +1,460 @@
+// Hibari 2D replay prototype (Flutter): loads a saved game (mjai events, gzipped JSON
+// lines) and plays it back. Same model as the Godot prototype: the state gives each
+// physical tile an id (state.dart), layout.dart says where every tile goes, and the
+// table (table_view.dart) animates each tile to its place.
+//
+// Command line: --log <file>  --seek <event index>  --pause
+//   --shot <png> [--wait <ms>]          render, save a screenshot, quit
+//   --frames <dir> [--count n] [--every ms]   save a run of screenshots while playing, quit
+import 'dart:convert';
+import 'dart:io';
+import 'dart:ui' as ui;
+
+import 'package:flutter/rendering.dart';
+import 'package:flutter/scheduler.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+
+import 'layout.dart';
+import 'mjlog.dart';
+import 'state.dart';
+import 'table_view.dart';
+import 'tiles.dart';
+
+late final Map<String, String> args;
+
+void main(List<String> argv) {
+  final a = <String, String>{};
+  for (var i = 0; i < argv.length; i++) {
+    if (!argv[i].startsWith('--')) continue;
+    final hasValue = i + 1 < argv.length && !argv[i + 1].startsWith('--');
+    a[argv[i].substring(2)] = hasValue ? argv[++i] : '1';
+  }
+  args = a;
+  runApp(const ReplayApp());
+}
+
+/// The repository root: the folder above us that holds frontend/public/tiles.
+String repoRoot() {
+  for (final start in [Directory.current, File(Platform.resolvedExecutable).parent]) {
+    Directory? d = start.absolute;
+    while (d != null) {
+      if (Directory('${d.path}/frontend/public/tiles').existsSync()) return d.path;
+      final p = d.parent;
+      d = p.path == d.path ? null : p;
+    }
+  }
+  return Directory.current.path;
+}
+
+/// Hibari's log folder: settings.json's log_dir (default data/games), relative to the
+/// folder holding data/.
+String logDir() {
+  final env = Platform.environment['HIBARI_DATA'];
+  final data = Directory(env != null && env.isNotEmpty ? env : '${repoRoot()}/data');
+  var dir = '${data.parent.path}/data/games';
+  final f = File('${data.path}/settings.json');
+  if (f.existsSync()) {
+    final s = jsonDecode(f.readAsStringSync());
+    final p = s is Map ? s['log_dir'] as String? : null;
+    if (p != null && p.isNotEmpty) dir = File(p).isAbsolute ? p : '${data.parent.path}/$p';
+  }
+  return dir;
+}
+
+List<File> logFiles() {
+  final d = Directory(logDir());
+  if (!d.existsSync()) return [];
+  final files = d.listSync().whereType<File>().where((f) => f.path.endsWith('.json.gz')).toList()
+    ..sort((a, b) => b.path.compareTo(a.path)); // names start with the time: newest first
+  return files;
+}
+
+class ReplayApp extends StatefulWidget {
+  const ReplayApp({super.key});
+
+  @override
+  State<ReplayApp> createState() => _ReplayAppState();
+}
+
+class _ReplayAppState extends State<ReplayApp> with SingleTickerProviderStateMixin {
+  final _shotKey = GlobalKey();
+  final _repaint = ValueNotifier(0);
+  late final Ticker _ticker;
+  Faces? _faces;
+  String? _error;
+
+  List<Map<String, dynamic>> _events = [];
+  String _path = '';
+  int _idx = 0;
+  TableState _st = TableState();
+  final _sprites = <int, Sprite>{};
+  bool _playing = false;
+  double _speed = 1;
+  bool _open = true;
+  double _now = 0;
+  double _nextAt = 0;
+  bool _dirty = true;
+  bool _picker = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _ticker = createTicker(_tick)..start();
+    _init();
+  }
+
+  Future<void> _init() async {
+    try {
+      _faces = await Faces.load('${repoRoot()}/frontend/public/tiles');
+    } catch (e) {
+      setState(() => _error = '读不了牌面图案：$e');
+      return;
+    }
+    final files = logFiles();
+    final path = args['log'] ?? (files.isEmpty ? null : files.first.path);
+    if (path == null) {
+      setState(() => _picker = true);
+    } else {
+      _load(path);
+    }
+    if (args.containsKey('seek')) _seek(int.parse(args['seek']!), animate: false);
+    setState(() => _playing = _events.isNotEmpty && !args.containsKey('pause') && !args.containsKey('shot'));
+    if (args.containsKey('shot')) {
+      await Future.delayed(Duration(milliseconds: int.parse(args['wait'] ?? '800')));
+      await _capture(args['shot']!);
+      exit(0);
+    }
+    if (args.containsKey('frames')) {
+      final dir = args['frames']!;
+      final count = int.parse(args['count'] ?? '40');
+      final every = int.parse(args['every'] ?? '100');
+      for (var i = 0; i < count; i++) {
+        await Future.delayed(Duration(milliseconds: every));
+        await _capture('$dir/f${i.toString().padLeft(3, '0')}.png');
+      }
+      exit(0);
+    }
+  }
+
+  Future<void> _capture(String path) async {
+    await WidgetsBinding.instance.endOfFrame;
+    final b = _shotKey.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+    final img = await b.toImage(pixelRatio: 1);
+    final png = await img.toByteData(format: ui.ImageByteFormat.png);
+    File(path).writeAsBytesSync(png!.buffer.asUint8List());
+  }
+
+  void _load(String path) {
+    try {
+      _events = loadEvents(path);
+    } catch (e) {
+      setState(() => _error = '读不了牌谱：$e');
+      return;
+    }
+    _path = path;
+    _sprites.clear();
+    _st = TableState();
+    _idx = 0;
+    final first = _events.indexWhere((e) => e['type'] == 'start_kyoku');
+    _seek(first + 1, animate: false); // start at the first hand, already dealt
+    _nextAt = _now + 0.8;
+    setState(() {
+      _picker = false;
+      _error = null;
+    });
+  }
+
+  // -- playback ---------------------------------------------------------------------------
+
+  void _tick(Duration elapsed) {
+    _now = elapsed.inMicroseconds / 1e6;
+    if (_playing && _now >= _nextAt) _step();
+    // repaint only while something moves
+    if (_dirty || _sprites.values.any((s) => s.busy(_now) || (s.spawn && _now < s.t0 + s.delay + s.dur))) {
+      _repaint.value++;
+      _dirty = false;
+    }
+  }
+
+  void _step() {
+    if (_idx >= _events.length) {
+      setState(() => _playing = false);
+      return;
+    }
+    final ev = _events[_idx++];
+    _st.apply(ev);
+    _refresh(animate: true, deal: ev['type'] == 'start_kyoku');
+    _nextAt = _now + _delay(ev['type']) / _speed;
+  }
+
+  double _delay(String type) => switch (type) {
+        'tsumo' => 0.3,
+        'dahai' => 0.6,
+        'chi' || 'pon' || 'daiminkan' || 'ankan' || 'kakan' => 1.0,
+        'start_kyoku' => 1.4,
+        'hora' || 'ryukyoku' => 4.5,
+        'end_kyoku' => 0.4,
+        _ => 0.35,
+      };
+
+  /// Rebuild the state at event n (from the start; the ids come out the same).
+  void _seek(int n, {bool animate = true}) {
+    n = n.clamp(0, _events.length);
+    final s = TableState();
+    for (var i = 0; i < n; i++) {
+      s.apply(_events[i]);
+    }
+    final deal = s.dora.isEmpty || _st.dora.isEmpty || s.dora.first != _st.dora.first;
+    _st = s;
+    _idx = n;
+    _refresh(animate: animate, deal: deal);
+  }
+
+  void _jumpHand(int dir) {
+    final starts = [for (var i = 0; i < _events.length; i++) if (_events[i]['type'] == 'start_kyoku') i];
+    if (dir > 0) {
+      for (final s in starts) {
+        if (s >= _idx) return _seek(s + 1);
+      }
+    } else {
+      final cur = starts.lastIndexWhere((s) => s < _idx);
+      if (cur < 0) return;
+      if (_idx > starts[cur] + 1) {
+        _seek(starts[cur] + 1);
+      } else if (cur > 0) {
+        _seek(starts[cur - 1] + 1);
+      }
+    }
+  }
+
+  void _refresh({required bool animate, bool deal = false}) {
+    final targets = compute(_st, _open);
+    _sprites.removeWhere((id, _) => !targets.containsKey(id));
+    var wave = 0;
+    targets.forEach((id, place) {
+      final sp = _sprites[id];
+      if (sp == null) {
+        final n = Sprite(_st.tileName[id]!, place, _now);
+        if (animate) n.drop(_now, deal ? wave++ * 0.012 : 0);
+        _sprites[id] = n;
+      } else if (animate) {
+        if (sp.to.p != place.p || sp.to.angle != place.angle || sp.to.look != place.look || sp.to.scale != place.scale) {
+          sp.moveTo(place, _now);
+        }
+      } else {
+        sp
+          ..from = place
+          ..to = place
+          ..dur = 0
+          ..spawn = false;
+      }
+    });
+    _dirty = true;
+    setState(() {});
+  }
+
+  KeyEventResult _key(FocusNode node, KeyEvent e) {
+    if (e is! KeyDownEvent && e is! KeyRepeatEvent) return KeyEventResult.ignored;
+    final k = e.logicalKey;
+    setState(() {
+      if (k == LogicalKeyboardKey.space && e is KeyDownEvent) {
+        _playing = !_playing;
+        _nextAt = _now;
+      } else if (k == LogicalKeyboardKey.arrowRight) {
+        _playing = false;
+        _step();
+      } else if (k == LogicalKeyboardKey.arrowLeft) {
+        _playing = false;
+        _seek(_idx - 1);
+      } else if (k == LogicalKeyboardKey.arrowUp) {
+        _jumpHand(1);
+      } else if (k == LogicalKeyboardKey.arrowDown) {
+        _jumpHand(-1);
+      } else if (k == LogicalKeyboardKey.bracketRight) {
+        _speed = (_speed * 1.5).clamp(0.25, 8);
+      } else if (k == LogicalKeyboardKey.bracketLeft) {
+        _speed = (_speed / 1.5).clamp(0.25, 8);
+      } else if (k == LogicalKeyboardKey.keyO) {
+        _open = !_open;
+        _refresh(animate: true);
+      } else if (k == LogicalKeyboardKey.keyL) {
+        _picker = !_picker;
+      } else if (k == LogicalKeyboardKey.escape) {
+        _picker = false;
+      }
+    });
+    return KeyEventResult.handled;
+  }
+
+  // -- widgets ------------------------------------------------------------------------------
+
+  static const _style = TextStyle(fontFamily: font, fontFamilyFallback: fontFallback, color: Color(0xFFFFFFFF), fontSize: 16);
+
+  @override
+  Widget build(BuildContext context) {
+    return Directionality(
+      textDirection: TextDirection.ltr,
+      child: DefaultTextStyle(
+        style: _style,
+        child: Focus(
+          autofocus: true,
+          onKeyEvent: _key,
+          child: RepaintBoundary(
+            key: _shotKey,
+            child: Container(
+              color: const Color(0xFF050807),
+              child: Stack(children: [
+                if (_faces != null)
+                  Positioned.fill(
+                    child: CustomPaint(
+                      painter: TablePainter(st: () => _st, sprites: _sprites, faces: _faces!, now: () => _now, repaint: _repaint),
+                    ),
+                  ),
+                Positioned(
+                  left: 30,
+                  top: 22,
+                  child: Text.rich(TextSpan(children: [
+                    const TextSpan(text: '雲雀 · 2D 回放', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700)),
+                    TextSpan(text: '　${_path.split(RegExp(r'[\\/]')).last}', style: const TextStyle(fontSize: 15, color: Color(0xB3FFFFFF))),
+                  ])),
+                ),
+                Positioned(
+                  right: 30,
+                  top: 26,
+                  child: Text('${_playing ? '▶ 播放' : '❚❚ 暂停'} · ${_speed.toStringAsFixed(2)}x　　事件 $_idx / ${_events.length}',
+                      style: const TextStyle(color: Color(0xBFFFFFFF))),
+                ),
+                const Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 18,
+                  child: Text('空格 播放/暂停　← → 单步　↑ ↓ 上一局/下一局　[ ] 速度　O 明牌　L 选择牌谱',
+                      textAlign: TextAlign.center, style: TextStyle(fontSize: 14, color: Color(0x73FFFFFF))),
+                ),
+                Positioned(right: 36, top: 0, bottom: 0, child: Center(child: _result())),
+                if (_picker) Positioned.fill(child: _pickerPanel()),
+                if (_error != null)
+                  Positioned(left: 30, bottom: 60, child: Text(_error!, style: const TextStyle(color: Color(0xFFFDA4AF)))),
+              ]),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _panel(Widget child, {double width = 360}) => Container(
+        width: width,
+        padding: const EdgeInsets.all(24),
+        decoration: BoxDecoration(
+          color: const Color(0xDB08100D),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: const Color(0x1AFFFFFF)),
+          boxShadow: const [BoxShadow(color: Color(0x80000000), blurRadius: 30, offset: Offset(0, 12))],
+        ),
+        child: child,
+      );
+
+  Widget _row(String left, String right, double size, Color color, {bool bold = false}) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 3),
+        child: Row(children: [
+          Expanded(child: Text(left, style: TextStyle(fontSize: size, color: color, fontWeight: bold ? FontWeight.w700 : null))),
+          Text(right, style: TextStyle(fontSize: size, color: color, fontFeatures: const [ui.FontFeature.tabularFigures()])),
+        ]),
+      );
+
+  /// The result of the hand (or the game), sliding in from the right.
+  Widget _result() {
+    final rows = <Widget>[];
+    final names = _st.names;
+    if (_st.finalScores != null) {
+      final sc = _st.finalScores!;
+      final order = [0, 1, 2, 3]..sort((a, b) => sc[b] - sc[a]);
+      rows.add(_row('终局', '', 26, const Color(0xFFFFFFFF), bold: true));
+      for (var k = 0; k < 4; k++) {
+        rows.add(_row('${k + 1} 位　${names[order[k]]}', '${sc[order[k]]}', 19, k == 0 ? amber : const Color(0xFFFFFFFF)));
+      }
+    } else {
+      for (final hora in _st.horas) {
+        final a = hora['actor'] as int, tg = hora['target'] as int;
+        final yaku = [for (final y in hora['yaku'] as List) (name: y[0] as String, han: (y[1] as num).toInt())];
+        final han = (hora['han'] as num).toInt(), fu = (hora['fu'] as num).toInt();
+        rows.add(_row('${names[a]}　和了', '', 22, const Color(0xFFFFFFFF), bold: true));
+        rows.add(_row(a == tg ? '自摸' : '荣和 · 放铳 ${names[tg]}', '', 16, const Color(0xB3FFFFFF)));
+        rows.add(_row('$han 番 $fu 符', limitName(han, fu, yaku.any((y) => yakuman.contains(y.name))), 18, amber));
+        for (final y in yaku.where((y) => y.han > 0)) {
+          rows.add(_row(yakuCn[y.name] ?? y.name, '${y.han} 番', 16, const Color(0xCCFFFFFF)));
+        }
+        final ura = (hora['ura_markers'] as List?) ?? const [];
+        if (ura.isNotEmpty) rows.add(_row('里宝牌指示牌', ura.map((t) => tileCn(t as String)).join(' '), 15, const Color(0x8CFFFFFF)));
+        rows.addAll(_deltas(hora['deltas'] as List));
+      }
+      final r = _st.ryukyoku;
+      if (r != null) {
+        final tenpai = (r['tenpai'] as List?) ?? const [];
+        final who = [for (var i = 0; i < tenpai.length; i++) if (tenpai[i] == true) names[i]];
+        rows.add(_row(ryukyokuCn[r['reason'] ?? 'exhaustive'] ?? '流局', '', 22, const Color(0xFFFFFFFF), bold: true));
+        rows.add(_row('听牌', who.isEmpty ? '无' : who.join('、'), 16, const Color(0xCCFFFFFF)));
+        rows.addAll(_deltas(r['deltas'] as List));
+      }
+    }
+    final show = rows.isNotEmpty;
+    return AnimatedSlide(
+      offset: show ? Offset.zero : const Offset(0.15, 0),
+      duration: const Duration(milliseconds: 280),
+      curve: Curves.easeOutCubic,
+      child: AnimatedOpacity(
+        opacity: show ? 1 : 0,
+        duration: const Duration(milliseconds: 220),
+        child: show ? _panel(Column(mainAxisSize: MainAxisSize.min, children: rows)) : const SizedBox(width: 360),
+      ),
+    );
+  }
+
+  List<Widget> _deltas(List deltas) => [
+        Container(height: 1, margin: const EdgeInsets.symmetric(vertical: 8), color: const Color(0x1FFFFFFF)),
+        for (var i = 0; i < 4; i++)
+          () {
+            final d = (deltas[i] as num).toInt();
+            final col = d > 0 ? const Color(0xFF6EE7B7) : (d < 0 ? const Color(0xFFFDA4AF) : const Color(0x80FFFFFF));
+            return _row(_st.names[i], d > 0 ? '+$d' : '$d', 16, col);
+          }(),
+      ];
+
+  /// The logs in Hibari's log folder (no file dialog: that needs a plugin).
+  Widget _pickerPanel() {
+    final files = logFiles().take(16).toList();
+    return Container(
+      color: const Color(0x99000000),
+      alignment: Alignment.center,
+      child: _panel(
+        width: 460,
+        Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Text('选择牌谱', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700)),
+          const SizedBox(height: 4),
+          Text(logDir(), style: const TextStyle(fontSize: 12, color: Color(0x80FFFFFF))),
+          const SizedBox(height: 12),
+          if (files.isEmpty) const Text('这里还没有牌谱。可以用 --log <文件> 指定。', style: TextStyle(color: Color(0xB3FFFFFF))),
+          for (final f in files)
+            GestureDetector(
+              onTap: () {
+                _load(f.path);
+                setState(() => _playing = true);
+              },
+              child: MouseRegion(
+                cursor: SystemMouseCursors.click,
+                child: Padding(padding: const EdgeInsets.symmetric(vertical: 5), child: Text(f.uri.pathSegments.last)),
+              ),
+            ),
+        ]),
+      ),
+    );
+  }
+
+  @override
+  void dispose() {
+    _ticker.dispose();
+    super.dispose();
+  }
+}

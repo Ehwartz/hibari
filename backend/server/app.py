@@ -24,11 +24,12 @@ from backend import mortal, storage, update
 from backend.analysis import quiz, ron_waits, ukeire
 from backend.analysis.review import review_game
 from backend.engine.rules import Rules
-from backend.server import batch
+from backend.server import batch, parent
 from backend.server.session import GameSession
 
 app = FastAPI(title="Hibari 雲雀")
 sessions: dict[str, GameSession] = {}
+parent.watch_from_env()  # started by the Flutter app: exit with it
 
 
 class NewGame(BaseModel):
