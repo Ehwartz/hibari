@@ -15,9 +15,12 @@ import 'package:material_ui/material_ui.dart';
 import 'app/api.dart';
 import 'app/app_state.dart';
 import 'app/backend.dart';
+import 'app/prefs.dart';
 import 'app/theme.dart';
 import 'pages/home.dart';
 import 'pages/logs_page.dart';
+import 'pages/new_game_page.dart';
+import 'pages/play_page.dart';
 import 'pages/pending.dart';
 import 'pages/replay_page.dart';
 import 'pages/settings_page.dart';
@@ -77,6 +80,7 @@ class _HibariAppState extends State<HibariApp> {
       final url = widget.args['backend'];
       App.backend = url != null && url.isNotEmpty ? await Backend.attach(url) : await Backend.start();
       App.api = Api(App.backend.base);
+      Prefs.load();
       await App.reloadSettings();
       App.route.value = widget.args['page'] ?? '/';
       App.initialScroll = double.tryParse(widget.args['scroll'] ?? '') ?? 0;
@@ -103,13 +107,12 @@ class _HibariAppState extends State<HibariApp> {
         title: 'Hibari',
         debugShowCheckedModeBanner: false,
         theme: buildTheme(),
-        home: RepaintBoundary(
-          key: _shotKey,
-          child: Scaffold(
-            body: _ready
-                ? const PageRouter()
-                : _Splash(error: _error, onRetry: _boot),
-          ),
+        // the screenshot boundary wraps the navigator, so dialogs are in the picture
+        builder: (context, child) => RepaintBoundary(key: _shotKey, child: child),
+        home: Scaffold(
+          body: _ready
+              ? const PageRouter()
+              : _Splash(error: _error, onRetry: _boot),
         ),
       );
 }
@@ -131,8 +134,8 @@ class PageRouter extends StatelessWidget {
     if (r == '/') return const HomePage();
     if (r.startsWith('/settings')) return const SettingsPage();
     if (r.startsWith('/user')) return const UserPage();
-    if (r.startsWith('/new')) return const PendingPage(title: '对局', webPath: '/new', phase: '对局');
-    if (r.startsWith('/play/')) return PendingPage(title: '对局', webPath: r, phase: '对局');
+    if (r.startsWith('/new')) return const NewGamePage();
+    if (r.startsWith('/play/')) return PlayPage(key: ValueKey(r), gameId: r.substring('/play/'.length).split('?').first);
     if (r.startsWith('/logs')) return const LogsPage();
     if (r.startsWith('/replay/')) return ReplayPage.fromRoute(r);
     if (r.startsWith('/drill')) return const PendingPage(title: '练习', webPath: '/drill', phase: '练习与数据');

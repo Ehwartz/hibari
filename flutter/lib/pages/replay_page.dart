@@ -12,6 +12,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../app/api.dart';
 import '../app/app_state.dart';
+import '../app/prefs.dart';
 import '../app/pt.dart';
 import '../app/theme.dart';
 import '../table/describe.dart';
@@ -23,6 +24,7 @@ import '../ui/shell.dart';
 import '../ui/tile_widget.dart';
 import '../ui/widgets.dart';
 import 'review_drawer.dart';
+import 'table_ui.dart';
 
 class ReplayPage extends StatefulWidget {
   const ReplayPage({super.key, required this.gameId, this.autoreview = false, this.frame});
@@ -59,6 +61,9 @@ class _ReplayPageState extends State<ReplayPage> {
 
   var _index = 0;
   var _st = TableState();
+  final _shown = ValueNotifier(TableState()); // for the 进张分析 window
+  final _aids = AidState();
+  int? _hover;
   var _animate = false;
   var _kyokus = <({int index, String label})>[];
 
@@ -68,11 +73,22 @@ class _ReplayPageState extends State<ReplayPage> {
   @override
   void initState() {
     super.initState();
+    _aids.addListener(_redraw);
+    Prefs.changed.addListener(_onPrefs);
     _load();
   }
 
+  void _redraw() {
+    if (mounted) setState(() {});
+  }
+
+  void _onPrefs() => _aids.update(_st, openTable: _open);
+
   @override
   void dispose() {
+    _aids.removeListener(_redraw);
+    Prefs.changed.removeListener(_onPrefs);
+    _shown.dispose();
     _poll?.cancel();
     _player?.cancel();
     _focus.dispose();
@@ -147,6 +163,8 @@ class _ReplayPageState extends State<ReplayPage> {
       _index = i;
       _st = st;
     });
+    _shown.value = st;
+    _aids.update(st, openTable: _open);
   }
 
   void _step(int d) {
@@ -263,11 +281,12 @@ class _ReplayPageState extends State<ReplayPage> {
     };
     final ev = _events![_index];
     final shout = calloutText(ev);
-    return TableDecor(
+    final base = TableDecor(
       notes: notes,
       dim: dim,
       callout: shout == null ? null : Callout((ev['actor'] as num).toInt(), shout, _index),
     );
+    return _aids.decor(_st, base: base, hover: _hover, openTable: _open);
   }
 
   // -- widgets ------------------------------------------------------------------------------
@@ -314,6 +333,8 @@ class _ReplayPageState extends State<ReplayPage> {
     final t = ev['type'];
     final showResult = (t == 'hora' || t == 'ryukyoku' || t == 'end_kyoku') && (_st.horas.isNotEmpty || _st.ryukyoku != null);
     final ai = (App.settings.value?.aiName ?? '').isEmpty ? 'AI' : App.settings.value!.aiName;
+    final decor = _decor();
+    final risk = _hover == null ? null : decor.risks[_hover];
     return Listener(
       onPointerDown: (e) {
         _focus.requestFocus();
@@ -328,12 +349,18 @@ class _ReplayPageState extends State<ReplayPage> {
       },
       child: Stack(children: [
         Positioned.fill(
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: () => _step(1),
-            child: TableView(state: _st, step: _index, openHands: _open, animate: _animate, decor: _decor()),
+          child: TableView(
+            state: _st,
+            step: _index,
+            openHands: _open,
+            animate: _animate,
+            decor: decor,
+            onTileTap: (_) => _step(1),
+            onEmptyTap: () => _step(1),
+            onHover: (id) => setState(() => _hover = id),
           ),
         ),
+        if (risk != null) Positioned(left: 0, right: 0, bottom: 6, child: Center(child: _RiskChip(riskTip(risk)))),
         if (_review != null && _hints)
           Positioned(right: 18, bottom: 24, child: _HintPanel(dec: _decisions[_index], title: '$ai 推荐', qView: _qView)),
         if (showResult) Positioned(left: 24, top: 24, child: _ResultPanel(st: _st)),
@@ -409,8 +436,22 @@ class _ReplayPageState extends State<ReplayPage> {
               _ReviewButton(ai: ai, reviewing: _reviewing, progress: _progress, onRun: () => _runReview()),
             Container(width: 1, height: 20, margin: const EdgeInsets.symmetric(horizontal: 12), color: C.w(0.15)),
             if (r != null) _Check(label: 'AI 提示', on: _hints, onChanged: (v) => setState(() => _hints = v)),
-            _Check(label: '明牌', on: _open, tip: '显示所有人的手牌', onChanged: (v) => setState(() => _open = v)),
+            _Check(
+                label: '明牌',
+                on: _open,
+                tip: '显示所有人的手牌',
+                onChanged: (v) {
+                  setState(() => _open = v);
+                  _aids.update(_st, openTable: v);
+                }),
             _Check(label: '摸切明暗', on: _tsumogiri, tip: '摸切（摸到就打）的牌在牌河里显示得暗一些', onChanged: (v) => setState(() => _tsumogiri = v)),
+            const SizedBox(width: 8),
+            AidMenu(extra: [
+              AidRow('铳牌', Aid.dealIn.on, (v) => Aid.dealIn.on = v),
+              AidRow('别家听牌', Aid.otherWaits.on, (v) => Aid.otherWaits.on = v),
+            ]),
+            const SizedBox(width: 8),
+            HeaderPill(label: '进张分析', tip: '每种打法的向听数和进张（扣除可见的牌）', onTap: () => UkeireDialog.show(context, _shown)),
           ]),
         ),
         Container(
@@ -826,5 +867,16 @@ class _FadeIn extends StatelessWidget {
         curve: Curves.easeOutCubic,
         builder: (context, t, child) => Opacity(opacity: t, child: Transform.translate(offset: Offset(-16 * (1 - t), 0), child: child)),
         child: child,
+      );
+}
+
+class _RiskChip extends StatelessWidget {
+  const _RiskChip(this.text);
+  final String text;
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+        decoration: BoxDecoration(color: C.b(0.7), borderRadius: BorderRadius.circular(99)),
+        child: Text(text, style: const TextStyle(fontSize: 14, fontFeatures: tabular)),
       );
 }

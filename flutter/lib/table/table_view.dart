@@ -9,6 +9,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
+import 'aids.dart';
 import 'layout.dart';
 import 'state.dart';
 import 'tiles.dart';
@@ -64,7 +65,7 @@ class Sprite {
   Sprite(this.name, Place p, this.t0)
       : from = p,
         to = p;
-  final String name;
+  String name; // a hidden tile ('?') gets its name when it shows
   Place from, to;
   double t0, dur = 0, delay = 0, arc = 0;
   bool spawn = false;
@@ -133,12 +134,54 @@ class TableDecor {
     this.callout,
     this.felt = const (Color(0xFF2A6B4F), Color(0xFF143A2B)),
     this.feltImage,
+    this.glow = const {},
+    this.waitEdge = const {},
+    this.dealIn = const {},
+    this.risks = const {},
+    this.ownWaits,
+    this.ownFuriten = false,
+    this.tileWaits = const {},
+    this.seatWaits = const [],
+    this.sameKind,
   });
   final Map<int, TileNote> notes; // tile id -> note
-  final Set<int> dim; // tile ids drawn darker (tsumogiri)
+  final Set<int> dim; // tile ids drawn darker (tsumogiri, not discardable)
   final Callout? callout;
   final (Color, Color) felt; // centre, edge
   final ui.Image? feltImage;
+  final Set<int> glow; // amber glow: the AI's suggested discard
+  final Set<int> waitEdge; // a green edge: discarding it leaves you tenpai
+  final Set<int> dealIn; // a red mark: someone could ron this tile (铳牌)
+  final Map<int, List<double>> risks; // 铳率 bars under your tiles (dangerSides order)
+  final List<Wait>? ownWaits; // your waits while waiting: a box above your hand
+  final bool ownFuriten;
+  final Map<int, (List<Wait>, bool)> tileWaits; // hand tile -> (waits after discarding it, furiten)
+  final List<SeatWaits?> seatWaits; // replay: other players' waits
+  final int? sameKind; // 同牌高亮: tiles of this kind are tinted
+
+  TableDecor copyWith({(Color, Color)? felt, ui.Image? feltImage}) => TableDecor(
+        notes: notes,
+        dim: dim,
+        callout: callout,
+        felt: felt ?? this.felt,
+        feltImage: feltImage,
+        glow: glow,
+        waitEdge: waitEdge,
+        dealIn: dealIn,
+        risks: risks,
+        ownWaits: ownWaits,
+        ownFuriten: ownFuriten,
+        tileWaits: tileWaits,
+        seatWaits: seatWaits,
+        sameKind: sameKind,
+      );
+}
+
+/// Where the table sits in a box of `size`: tile units -> pixels.
+({double px, Offset origin}) tableGeometry(Size size) {
+  final side = math.min(size.width, size.height) * 0.97;
+  final px = side / (2 * (feltHalf + rim));
+  return (px: px, origin: Offset(size.width / 2, size.height / 2 + 0.2 * px));
 }
 
 class TablePainter extends CustomPainter {
@@ -150,7 +193,11 @@ class TablePainter extends CustomPainter {
     required Listenable repaint,
     this.decor = const TableDecor(),
     this.calloutAt = 0,
+    this.hover,
+    this.drag,
   }) : super(repaint: repaint);
+  final int? hover; // your tile under the mouse: lifted
+  final ({int id, double x, int insert})? drag; // your tile being dragged (x in tile units), and where it would go
   final TableState Function() st;
   final Map<int, Sprite> sprites;
   final Faces faces;
@@ -162,10 +209,10 @@ class TablePainter extends CustomPainter {
 
   @override
   void paint(Canvas c, Size size) {
-    final side = math.min(size.width, size.height) * 0.97;
-    px = side / (2 * (feltHalf + rim));
+    final g = tableGeometry(size);
+    px = g.px;
     c.save();
-    c.translate(size.width / 2, size.height / 2 + 0.2 * px);
+    c.translate(g.origin.dx, g.origin.dy);
     _table(c);
     _console(c);
     final s = st();
@@ -180,14 +227,34 @@ class TablePainter extends CustomPainter {
         return a.at(t).p.dy.compareTo(b.at(t).p.dy);
       });
     final ids = {for (final e in sprites.entries) e.value: e.key};
+    final dragging = drag;
+    if (dragging != null) list.sort((a, b) => (ids[a] == dragging.id ? 1 : 0) - (ids[b] == dragging.id ? 1 : 0));
+    final same = decor.sameKind;
     for (final sp in list) {
       if (sp.spawn && t < sp.t0 + sp.delay) continue;
       final id = ids[sp]!;
-      final pl = sp.at(t);
+      var pl = sp.at(t);
+      if (dragging != null && id == dragging.id) {
+        pl = Place(Offset(dragging.x, pl.p.dy - 0.5), pl.angle, pl.look, pl.scale);
+      } else if (id == hover && !sp.busy(t)) {
+        pl = Place(pl.p - const Offset(0, 0.32), pl.angle, pl.look, pl.scale);
+      }
+      final face = pl.look == Look.up || pl.look == Look.own;
       _tile(c, pl, sp.name, lift: sp.lift(t), opacity: sp.spawn ? sp.progress(t) : 1, dim: decor.dim.contains(id));
+      if (sp.busy(t)) continue;
+      if (face && same != null && sp.name != '?' && kind(sp.name) == same) _tint(c, pl, const Color(0x4DFBBF24));
+      if (decor.glow.contains(id)) _outline(c, pl, amber, glow: true);
+      if (decor.waitEdge.contains(id)) _outline(c, pl, emerald, under: true);
+      if (decor.dealIn.contains(id)) _dealInMark(c, pl);
       final note = decor.notes[id];
-      if (note != null && !sp.busy(t)) _note(c, pl, note);
+      if (note != null) _note(c, pl, note);
+      final risk = decor.risks[id];
+      if (risk != null) _riskBars(c, pl, risk);
     }
+    if (dragging != null) _insertMarker(c, s, dragging.insert);
+    _ownWaitsBox(c, s);
+    if (hover != null && decor.tileWaits[hover] != null) _hoverWaits(c, hover!, decor.tileWaits[hover]!);
+    _seatWaits(c, s);
     _callout(c, s, t);
     c.restore();
   }
@@ -290,6 +357,144 @@ class TablePainter extends CustomPainter {
     }
     _text(c, '${windName['ESWN'.indexOf(s.bakaze)]} ${s.kyoku} 局', Offset(0, -0.9 * px), 0.62 * px, const Color(0xFFFFFFFF), bold: true);
     _text(c, '${s.honba} 本场 · 供托 ${s.kyotaku} · 余 ${s.tilesLeft}', Offset(0, 1.05 * px), 0.3 * px, const Color(0xB3FFFFFF));
+  }
+
+  Rect _rectOf(Place pl) {
+    final k = pl.scale;
+    return Rect.fromCenter(center: Offset(pl.p.dx * px, pl.p.dy * px), width: w * px * k, height: h * px * k);
+  }
+
+  void _tint(Canvas c, Place pl, Color color) {
+    final r = _rectOf(pl);
+    c.save();
+    c.translate(r.center.dx, r.center.dy);
+    c.rotate(pl.angle);
+    final rr = RRect.fromRectAndRadius(Rect.fromCenter(center: Offset.zero, width: r.width, height: r.height), Radius.circular(0.13 * r.width));
+    c.drawRRect(rr, Paint()..color = color);
+    c.restore();
+  }
+
+  void _outline(Canvas c, Place pl, Color color, {bool glow = false, bool under = false}) {
+    final r = _rectOf(pl);
+    if (under) {
+      // a bar under the tile
+      final bar = RRect.fromRectAndRadius(Rect.fromLTWH(r.left + 0.12 * px, r.bottom + 0.42 * px * pl.scale, r.width - 0.24 * px, 0.1 * px), Radius.circular(0.05 * px));
+      c.drawRRect(bar, Paint()
+        ..color = color.withValues(alpha: 0.7)
+        ..maskFilter = MaskFilter.blur(BlurStyle.normal, 0.08 * px));
+      c.drawRRect(bar, Paint()..color = color);
+      return;
+    }
+    final rr = RRect.fromRectAndRadius(r.inflate(0.04 * px), Radius.circular(0.16 * r.width));
+    if (glow) {
+      c.drawRRect(rr, Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 0.2 * px
+        ..color = color.withValues(alpha: 0.5)
+        ..maskFilter = MaskFilter.blur(BlurStyle.normal, 0.15 * px));
+    }
+    c.drawRRect(rr, Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 0.06 * px
+      ..color = color);
+  }
+
+  /// 铳牌: a small red dot in the tile's upper corner.
+  void _dealInMark(Canvas c, Place pl) {
+    final r = _rectOf(pl);
+    c.save();
+    c.translate(r.center.dx, r.center.dy);
+    c.rotate(pl.angle);
+    final at = Offset(r.width / 2 - 0.16 * px, -r.height / 2 + 0.16 * px);
+    c.drawCircle(at, 0.14 * px, Paint()..color = const Color(0xFFFFFFFF));
+    c.drawCircle(at, 0.1 * px, Paint()..color = const Color(0xFFE11D48));
+    c.restore();
+  }
+
+  /// 铳率: one bar per opponent under your tile, as long as the risk (full at riskFull).
+  void _riskBars(Canvas c, Place pl, List<double> risk) {
+    final r = _rectOf(pl);
+    final top = r.bottom + 0.48 * px * pl.scale;
+    final bh = 0.075 * px, gap = 0.04 * px;
+    final box = Rect.fromLTWH(r.left + 0.04 * px, top, r.width - 0.08 * px, risk.length * (bh + gap) + gap);
+    c.drawRRect(RRect.fromRectAndRadius(box, Radius.circular(0.04 * px)), Paint()..color = const Color(dangerTrack));
+    for (var j = 0; j < risk.length; j++) {
+      final len = (risk[j] / riskFull).clamp(0.0, 1.0) * (box.width - 2 * gap);
+      if (len <= 0) continue;
+      c.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(box.left + gap, box.top + gap + j * (bh + gap), len, bh), Radius.circular(bh / 2)),
+          Paint()..color = Color(dangerSides[j].color));
+    }
+  }
+
+  void _insertMarker(Canvas c, TableState s, int insert) {
+    final seat = s.seats[s.human];
+    final ids = seat.hand;
+    if (ids.isEmpty) return;
+    final sp = sprites[insert < ids.length ? ids[insert] : ids.last];
+    if (sp == null) return;
+    final r = _rectOf(sp.to);
+    final x = insert < ids.length ? r.left - 0.04 * px : r.right + 0.04 * px;
+    c.drawRRect(RRect.fromLTRBR(x - 0.05 * px, r.top, x + 0.05 * px, r.bottom, Radius.circular(0.05 * px)), Paint()..color = const Color(0xFFFCD34D));
+  }
+
+  /// A row of small tiles with the copies left, in a dark box (green ring; red when furiten).
+  void _waitsBox(Canvas c, Offset anchor, List<Wait> waits, {bool furiten = false, String? label, bool alignLeft = false, Set<int> dim = const {}}) {
+    const tw = 0.62;
+    final n = waits.length;
+    final labelW = label == null ? 0.0 : 0.62;
+    final bw = (0.3 + labelW + n * (tw + 0.12) + 0.18) * px;
+    final bh = 1.5 * px;
+    final left = alignLeft ? anchor.dx : anchor.dx - bw / 2;
+    final box = RRect.fromRectAndRadius(Rect.fromLTWH(left, anchor.dy - bh, bw, bh), Radius.circular(0.18 * px));
+    c.drawRRect(box.shift(Offset(0, 0.08 * px)), Paint()
+      ..color = const Color(0x99000000)
+      ..maskFilter = MaskFilter.blur(BlurStyle.normal, 0.25 * px));
+    c.drawRRect(box, Paint()..color = const Color(0xF208140F));
+    c.drawRRect(box, Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = (furiten ? 0.07 : 0.045) * px
+      ..color = furiten ? const Color(0xFFE11D48) : emerald.withValues(alpha: 0.6));
+    var x = left + 0.3 * px;
+    if (label != null) {
+      _text(c, label, Offset(x + 0.22 * px, box.center.dy), 0.36 * px, furiten ? const Color(0xFFFDA4AF) : const Color(0xFF6EE7B7), bold: true);
+      x += labelW * px;
+    }
+    for (final wt in waits) {
+      final cx = x + tw * px / 2;
+      final faded = dim.contains(kind(wt.tile)) || wt.left == 0;
+      _tile(c, Place(Offset(cx / px, (box.top + 0.62 * px) / px), 0, Look.up, tw), wt.tile, opacity: faded ? 0.45 : 1);
+      _text(c, '×${wt.left}', Offset(cx, box.bottom - 0.24 * px), 0.27 * px, wt.left <= 1 ? const Color(0xFFFDA4AF) : const Color(0xB3FFFFFF));
+      x += (tw + 0.12) * px;
+    }
+  }
+
+  void _ownWaitsBox(Canvas c, TableState s) {
+    final waits = decor.ownWaits;
+    final seat = s.seats[s.human];
+    if (seat.hand.isEmpty) return;
+    final first = sprites[seat.hand.first];
+    if (first == null) return;
+    final r = _rectOf(first.to);
+    if (waits != null && waits.isNotEmpty) {
+      _waitsBox(c, Offset(r.left, r.top - 0.55 * px), waits, furiten: decor.ownFuriten, label: decor.ownFuriten ? '振' : '听', alignLeft: true);
+    }
+  }
+
+  void _hoverWaits(Canvas c, int id, (List<Wait>, bool) w) {
+    final sp = sprites[id];
+    if (sp == null || w.$1.isEmpty) return;
+    final r = _rectOf(sp.to);
+    _waitsBox(c, Offset(r.center.dx, r.top - 0.75 * px), w.$1, furiten: w.$2, label: w.$2 ? '振' : '听');
+  }
+
+  void _seatWaits(Canvas c, TableState s) {
+    for (var seat = 0; seat < decor.seatWaits.length && seat < 4; seat++) {
+      final w = decor.seatWaits[seat];
+      if (w == null || seat == s.human) continue;
+      final rel = (seat - s.human + 4) % 4;
+      final anchor = toTable(rel, const Offset(7.6, 8.4)) * px;
+      _waitsBox(c, anchor + Offset(0, 0.75 * px), w.waits, furiten: w.furiten, label: w.furiten ? '振' : '听', dim: w.noRon);
+    }
   }
 
   static String _clip(String s, int n) => s.runes.length <= n ? s : '${String.fromCharCodes(s.runes.take(n - 1))}…';

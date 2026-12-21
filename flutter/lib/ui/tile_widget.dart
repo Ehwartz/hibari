@@ -12,10 +12,11 @@ class TileWidget extends StatelessWidget {
   const TileWidget(this.tile, {super.key, this.width = 40, this.back = false});
   final String tile;
   final double width;
-  final bool back;
+  final bool back; // also for a hidden tile ('?')
 
   @override
   Widget build(BuildContext context) {
+    final back = this.back || tile == '?';
     final h = width * 1.36;
     final d = width * 0.16;
     final r = BorderRadius.circular(width * 0.13);

@@ -95,7 +95,7 @@ class _PrimaryButtonState extends State<PrimaryButton> {
               border: Border(top: BorderSide(color: on ? C.w(0.35) : Colors.transparent)),
               boxShadow: on ? [BoxShadow(color: C.emerald.withValues(alpha: _hover ? 0.45 : 0.28), blurRadius: _hover ? 22 : 14, offset: const Offset(0, 4))] : null,
             ),
-            child: Row(mainAxisSize: MainAxisSize.min, children: [
+            child: Row(mainAxisSize: MainAxisSize.min, mainAxisAlignment: MainAxisAlignment.center, children: [
               if (widget.icon != null) ...[Icon(widget.icon, size: widget.big ? 19 : 16, color: on ? const Color(0xFF04120C) : C.w(0.4)), const SizedBox(width: 8)],
               Text(widget.label,
                   style: TextStyle(fontSize: widget.big ? 17 : 14, fontWeight: FontWeight.w700, color: on ? const Color(0xFF04120C) : C.w(0.4))),
