@@ -7,7 +7,7 @@
 | 阶段 | 内容 | 状态 |
 |---|---|---|
 | 1 | 框架、后端启动、API、主页、设置、用户 | 完成 |
-| 2 | 牌谱列表、回放、复盘 | |
+| 2 | 牌谱列表、回放、复盘 | 完成（进张分析、危险度等辅助和声音随第 3 阶段） |
 | 3 | 对局 | |
 | 4 | 练习、题目、数据 | |
 | 5 | 打包、CI、更新流程，删除网页版和 Chrome 启动器 | |
@@ -29,7 +29,7 @@ flutter build windows --release           # 构建 build/windows/x64/runner/Rele
 参数：
 
 - `--backend <url>`：不启动后端，连到已经在运行的后端（例如 `uv run uvicorn backend.server.app:app --port 8000` 后用 `--backend http://127.0.0.1:8000`）。
-- `--page <路径>`：打开指定页面（`/`、`/settings`、`/user` …）。
+- `--page <路径>`：打开指定页面（`/`、`/settings`、`/logs`、`/replay/<牌谱 id>?frame=<步>&autoreview` …）。
 - `--shot <png> [--wait 毫秒] [--scroll 像素]`：加载后截图并退出。在 Git Bash 里传以 `/` 开头的参数要设 `MSYS_NO_PATHCONV=1`。
 
 ## 结构
@@ -42,8 +42,8 @@ flutter build windows --release           # 构建 build/windows/x64/runner/Rele
 | `lib/app/app_state.dart` | 全局状态：后端、设置、当前页面；资源与头像地址 |
 | `lib/app/theme.dart` | 颜色、字体、桌布和背景预设 |
 | `lib/ui/` | 侧边栏框架、卡片和按钮等通用组件、牌的组件、图片裁剪缩放 |
-| `lib/pages/` | 各页面 |
-| `lib/table/` | 2D 牌桌（来自回放原型：状态重建、布局、绘制），第 2 阶段起用于回放和对局；`replay_prototype.dart.txt` 是原型的主程序，作参考 |
+| `lib/pages/` | 各页面；回放是 `replay_page.dart`（点击 / 右键 / 滚轮 / ← → 单步，↑ ↓ 换局，空格播放）和 `review_drawer.dart`（复盘摘要） |
+| `lib/table/` | 2D 牌桌：`state.dart` 按事件重建状态（每张牌有固定 id），`layout.dart` 算每张牌的位置，`table_view.dart` 绘制（牌、桌布、中控台、复盘标注、鸣牌喊声），`table_widget.dart` 是带动画的牌桌组件，`describe.dart` 是事件和动作的文字；`replay_prototype.dart.txt` 是原型的主程序，作参考 |
 
 牌面和 logo 暂时直接读取 `frontend/public`（发布包里是 `frontend/dist`），删除网页版时再移入本项目的资源。
 

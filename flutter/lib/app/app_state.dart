@@ -41,14 +41,14 @@ class App {
     return ai >= 0 && ai < presets.length ? api.url(presets[ai]).toString() : null;
   }
 
-  /// A file from the web frontend's public folder (tile art, logo), shared until the
+  /// A file or folder from the web frontend's public folder (tile art, logo), shared until the
   /// web frontend is retired; the release ships it in frontend/dist.
   static String? resource(String rel) {
     final root = backend.root ?? findRoot();
     if (root == null) return null;
     for (final dir in ['frontend/public', 'frontend/dist']) {
-      final f = File('$root/$dir/$rel');
-      if (f.existsSync()) return f.path;
+      final path = '$root/$dir/$rel';
+      if (FileSystemEntity.typeSync(path) != FileSystemEntityType.notFound) return path;
     }
     return null;
   }

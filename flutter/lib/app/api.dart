@@ -6,8 +6,9 @@ import 'dart:io';
 import 'dart:typed_data';
 
 class ApiError implements Exception {
-  ApiError(this.message);
+  ApiError(this.message, [this.status]);
   final String message;
+  final int? status;
   @override
   String toString() => message;
 }
@@ -95,6 +96,47 @@ class GameMeta {
   int get myScore => scores[human];
 }
 
+/// One decision of the human, as judged by Mortal (labels: tiles, reach, chi_low/mid/high,
+/// pon, kan_select, hora, ryukyoku, none).
+class ReviewDecision {
+  ReviewDecision(Map<String, dynamic> j)
+      : index = (j['index'] as num).toInt(),
+        probs = {for (final e in (j['probs'] as Map).entries) '${e.key}': (e.value as num).toDouble()},
+        q = {for (final e in (j['q'] as Map).entries) '${e.key}': (e.value as num).toDouble()},
+        best = j['best'],
+        actual = j['actual'],
+        actualProb = (j['actual_prob'] as num).toDouble(),
+        match = j['match'] == true,
+        discard = j['discard'] == true;
+  final int index; // the event the decision replied to
+  final Map<String, double> probs, q;
+  final String best, actual;
+  final double actualProb;
+  final bool match, discard;
+
+  /// How much worse your choice was than the AI's, in Q (its value estimate).
+  double get gap => (q[best] ?? 0) - (q[actual] ?? q[best] ?? 0);
+
+  /// Q-gap of an option vs the AI's choice ("0" for the choice itself).
+  String gapOf(String label) {
+    final g = (q[best] ?? 0) - (q[label] ?? q[best] ?? 0);
+    return g < 0.005 ? '0' : '−${g.toStringAsFixed(2)}';
+  }
+
+  /// A bad move: the AI gave your choice less than 5 % (as the backend counts them).
+  bool get bad => actualProb < 0.05;
+}
+
+class Review {
+  Review(Map<String, dynamic> j)
+      : human = (j['human'] as num).toInt(),
+        summary = ReviewSummary(j['summary']),
+        decisions = [for (final d in j['decisions']) ReviewDecision(d)];
+  final int human;
+  final ReviewSummary summary;
+  final List<ReviewDecision> decisions;
+}
+
 class Api {
   Api(this.base);
   final Uri base;
@@ -125,7 +167,7 @@ class Api {
         final d = jsonDecode(text)['detail'];
         detail = d is String ? d : jsonEncode(d);
       } catch (_) {}
-      throw ApiError(detail);
+      throw ApiError(detail, res.statusCode);
     }
     return text.isEmpty ? null : jsonDecode(text);
   }
@@ -168,6 +210,26 @@ class Api {
     final r = await post('/api/stats', {'game_ids': null});
     final s = r['stat'];
     return s == null ? null : {for (final e in (s as Map).entries) '${e.key}': e.value as num?};
+  }
+
+  Future<void> deleteLog(String id) => delete('/api/logs/$id');
+
+  /// The saved review of a log, or null if it has none yet.
+  Future<Review?> review(String id) async {
+    try {
+      return Review(await get('/api/logs/$id/review'));
+    } on ApiError catch (e) {
+      if (e.status == 404) return null;
+      rethrow;
+    }
+  }
+
+  /// Run (or re-run) the review: takes a while; see reviewProgress.
+  Future<Review> runReview(String id) async => Review(await post('/api/logs/$id/review'));
+
+  Future<({bool running, int done, int total})> reviewProgress(String id) async {
+    final r = await get('/api/logs/$id/review/progress');
+    return (running: r['running'] == true, done: (r['done'] as num).toInt(), total: (r['total'] as num).toInt());
   }
 
   Future<String> createGame({String? length}) async =>

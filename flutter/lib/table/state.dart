@@ -5,9 +5,10 @@
 import 'tiles.dart';
 
 class RiverTile {
-  RiverTile(this.id, this.riichi);
+  RiverTile(this.id, this.riichi, this.tsumogiri);
   final int id;
   final bool riichi; // the riichi declaration, shown sideways
+  final bool tsumogiri; // discarded straight after drawing it
   bool called = false; // taken into someone's meld
 }
 
@@ -117,7 +118,7 @@ class TableState {
           id = _take(s, ev['pai']);
         }
         _settle(s);
-        s.river.add(RiverTile(id, s.riichiPending));
+        s.river.add(RiverTile(id, s.riichiPending, ev['tsumogiri'] == true));
         s.riichiPending = false;
         turn = -1;
       case 'chi' || 'pon' || 'daiminkan':

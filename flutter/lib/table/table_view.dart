@@ -109,13 +109,54 @@ class Sprite {
   }
 }
 
+/// A note on a tile of your hand (review): the AI's number for discarding it, whether
+/// it is the AI's choice, whether it is what you discarded.
+class TileNote {
+  const TileNote({this.text, this.best = false, this.actual = false});
+  final String? text;
+  final bool best, actual;
+}
+
+/// A call shouted at the table ("碰", "立直", "荣和"), fading after a moment.
+class Callout {
+  const Callout(this.seat, this.text, this.key);
+  final int seat;
+  final String text;
+  final int key; // a new key restarts the animation
+}
+
+/// What the page adds to the bare table.
+class TableDecor {
+  const TableDecor({
+    this.notes = const {},
+    this.dim = const {},
+    this.callout,
+    this.felt = const (Color(0xFF2A6B4F), Color(0xFF143A2B)),
+    this.feltImage,
+  });
+  final Map<int, TileNote> notes; // tile id -> note
+  final Set<int> dim; // tile ids drawn darker (tsumogiri)
+  final Callout? callout;
+  final (Color, Color) felt; // centre, edge
+  final ui.Image? feltImage;
+}
+
 class TablePainter extends CustomPainter {
-  TablePainter({required this.st, required this.sprites, required this.faces, required this.now, required Listenable repaint})
-      : super(repaint: repaint);
+  TablePainter({
+    required this.st,
+    required this.sprites,
+    required this.faces,
+    required this.now,
+    required Listenable repaint,
+    this.decor = const TableDecor(),
+    this.calloutAt = 0,
+  }) : super(repaint: repaint);
   final TableState Function() st;
   final Map<int, Sprite> sprites;
   final Faces faces;
   final double Function() now;
+  final TableDecor decor;
+  final double calloutAt; // when the callout appeared
 
   late double px;
 
@@ -138,10 +179,16 @@ class TablePainter extends CustomPainter {
         if (la != lb) return la - lb;
         return a.at(t).p.dy.compareTo(b.at(t).p.dy);
       });
+    final ids = {for (final e in sprites.entries) e.value: e.key};
     for (final sp in list) {
       if (sp.spawn && t < sp.t0 + sp.delay) continue;
-      _tile(c, sp.at(t), sp.name, lift: sp.lift(t), opacity: sp.spawn ? sp.progress(t) : 1);
+      final id = ids[sp]!;
+      final pl = sp.at(t);
+      _tile(c, pl, sp.name, lift: sp.lift(t), opacity: sp.spawn ? sp.progress(t) : 1, dim: decor.dim.contains(id));
+      final note = decor.notes[id];
+      if (note != null && !sp.busy(t)) _note(c, pl, note);
     }
+    _callout(c, s, t);
     c.restore();
   }
 
@@ -163,8 +210,22 @@ class TablePainter extends CustomPainter {
       ..strokeWidth = 0.08 * px
       ..color = const Color(0x22FFFFFF));
     final felt = RRect.fromRectAndRadius(Rect.fromCircle(center: Offset.zero, radius: inner), Radius.circular(0.35 * px));
+    final (centre, edgeC) = decor.felt;
     c.drawRRect(felt, Paint()
-      ..shader = ui.Gradient.radial(Offset(0, -1.5 * px), inner * 1.45, [const Color(0xFF2F7A58), const Color(0xFF1C5A40), const Color(0xFF0F3424)], [0, 0.55, 1]));
+      ..shader = ui.Gradient.radial(Offset(0, -1.5 * px), inner * 1.45,
+          [Color.lerp(centre, const Color(0xFFFFFFFF), 0.04)!, Color.lerp(centre, edgeC, 0.45)!, edgeC], [0, 0.55, 1]));
+    final img = decor.feltImage;
+    if (img != null) {
+      // the picture covers the cloth (cropped to a square), a little darkened so tiles stand out
+      final iw = img.width.toDouble(), ih = img.height.toDouble();
+      final side = math.min(iw, ih);
+      c.save();
+      c.clipRRect(felt);
+      c.drawImageRect(img, Rect.fromLTWH((iw - side) / 2, (ih - side) / 2, side, side), felt.outerRect, Paint()..filterQuality = FilterQuality.medium);
+      c.drawRect(felt.outerRect, Paint()
+        ..shader = ui.Gradient.radial(Offset.zero, inner * 1.4, [const Color(0x33000000), const Color(0x99000000)]));
+      c.restore();
+    }
     final grain = faces.grain;
     if (grain != null) {
       c.save();
@@ -214,6 +275,8 @@ class TablePainter extends CustomPainter {
       c.drawRRect(strip, Paint()..color = on ? emerald : const Color(0xFF22322C));
       _text(c, '${windName[s.seatWind(seat)]}  ${s.scores[seat]}', Offset(0, (consoleHalf - 0.8) * px), 0.52 * px,
           seat == s.oya ? amber : const Color(0xE6FFFFFF), bold: true);
+      _text(c, _clip(s.names[seat], 14), Offset(0, (consoleHalf + 0.36) * px), 0.32 * px,
+          seat == s.human ? const Color(0xFF6EE7B7) : const Color(0xB3FFFFFF));
       if (s.seats[seat].stick) {
         final y = (consoleHalf - 1.42) * px;
         final stick = RRect.fromRectAndRadius(Rect.fromCenter(center: Offset(0, y), width: 2.6 * px, height: 0.2 * px), Radius.circular(0.08 * px));
@@ -227,6 +290,62 @@ class TablePainter extends CustomPainter {
     }
     _text(c, '${windName['ESWN'.indexOf(s.bakaze)]} ${s.kyoku} 局', Offset(0, -0.9 * px), 0.62 * px, const Color(0xFFFFFFFF), bold: true);
     _text(c, '${s.honba} 本场 · 供托 ${s.kyotaku} · 余 ${s.tilesLeft}', Offset(0, 1.05 * px), 0.3 * px, const Color(0xB3FFFFFF));
+  }
+
+  static String _clip(String s, int n) => s.runes.length <= n ? s : '${String.fromCharCodes(s.runes.take(n - 1))}…';
+
+  /// Under a tile of your hand: the AI's number; the AI's choice outlined in amber,
+  /// what you discarded tagged 「你」.
+  void _note(Canvas c, Place pl, TileNote n) {
+    final k = pl.scale;
+    final tw = w * px * k, th = h * px * k;
+    final centre = Offset(pl.p.dx * px, pl.p.dy * px);
+    final rect = Rect.fromCenter(center: centre, width: tw, height: th);
+    if (n.best) {
+      final rr = RRect.fromRectAndRadius(rect.inflate(0.04 * px), Radius.circular(0.16 * tw));
+      c.drawRRect(rr, Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 0.16 * px
+        ..color = amber.withValues(alpha: 0.55)
+        ..maskFilter = MaskFilter.blur(BlurStyle.normal, 0.12 * px));
+      c.drawRRect(rr, Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 0.06 * px
+        ..color = amber);
+    }
+    if (n.actual) {
+      final tag = RRect.fromRectAndRadius(
+          Rect.fromCenter(center: Offset(centre.dx, rect.top - 0.32 * px), width: 0.62 * px, height: 0.42 * px), Radius.circular(0.1 * px));
+      c.drawRRect(tag, Paint()..color = const Color(0xFFFFFFFF));
+      _text(c, '你', tag.center, 0.28 * px, const Color(0xFF000000), bold: true);
+    }
+    if (n.text != null) {
+      _text(c, n.text!, Offset(centre.dx, rect.bottom + 0.62 * px), 0.34 * px,
+          n.best ? amber : const Color(0xD9FFFFFF), bold: n.best);
+    }
+  }
+
+  /// The call of the current step, in a pill between the seat's river and hand.
+  void _callout(Canvas c, TableState s, double t) {
+    final co = decor.callout;
+    if (co == null) return;
+    final age = t - calloutAt;
+    final a = (age < 0.12 ? age / 0.12 : 1 - ((age - 1.1) / 0.5)).clamp(0.0, 1.0);
+    if (a <= 0) return;
+    final rel = (co.seat - s.human + 4) % 4;
+    final centre = toTable(rel, const Offset(0, 8.9)) * px;
+    final k = 1 + 0.25 * (1 - (age / 0.18).clamp(0.0, 1.0)); // pops in
+    final strong = co.text == '荣和' || co.text == '自摸' || co.text == '立直';
+    final bw = (0.9 + co.text.length * 0.75) * px * k, bh = 1.0 * px * k;
+    final pill = RRect.fromRectAndRadius(Rect.fromCenter(center: centre, width: bw, height: bh), Radius.circular(bh / 2));
+    c.drawRRect(pill.shift(Offset(0, 0.1 * px)), Paint()
+      ..color = Color.fromRGBO(0, 0, 0, 0.5 * a)
+      ..maskFilter = MaskFilter.blur(BlurStyle.normal, 0.3 * px));
+    c.drawRRect(pill, Paint()
+      ..shader = ui.Gradient.linear(pill.outerRect.topCenter, pill.outerRect.bottomCenter, strong
+          ? [Color.fromRGBO(251, 191, 36, a), Color.fromRGBO(217, 119, 6, a)]
+          : [Color.fromRGBO(16, 185, 129, a), Color.fromRGBO(4, 120, 87, a)]));
+    _text(c, co.text, centre, 0.6 * px * k, Color.fromRGBO(strong ? 30 : 255, strong ? 20 : 255, strong ? 0 : 255, a), bold: true);
   }
 
   void _text(Canvas c, String text, Offset center, double size, Color color, {bool bold = false}) {
@@ -244,7 +363,7 @@ class TablePainter extends CustomPainter {
   /// Layers, back to front: the shadow on the cloth, the orange back and the ivory
   /// side (offset downwards on screen: we look from the viewer's side), then the face.
   /// A lifted tile is larger and higher, its shadow wider and further away.
-  void _tile(Canvas c, Place pl, String name, {double lift = 0, double opacity = 1}) {
+  void _tile(Canvas c, Place pl, String name, {double lift = 0, double opacity = 1, bool dim = false}) {
     final k = pl.scale * (1 + 0.14 * lift);
     final edge = pl.look == Look.edge;
     final tw = w * px * k;
@@ -295,6 +414,7 @@ class TablePainter extends CustomPainter {
           c.drawImageRect(img, Rect.fromLTWH(0, 0, img.width.toDouble(), img.height.toDouble()), fr, Paint()..filterQuality = FilterQuality.medium);
         }
       }
+      if (dim) c.drawRRect(rr, Paint()..color = const Color(0x66000000));
       // a soft highlight on the upper edge
       c.drawRRect(rr.deflate(0.5), Paint()
         ..style = PaintingStyle.stroke
