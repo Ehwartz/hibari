@@ -52,17 +52,4 @@ class App {
     }
     return null;
   }
-
-  /// Open a page of the web frontend (served by the same backend) in the browser:
-  /// for the pages not moved to this app yet.
-  static Future<void> openWeb(String hash) async {
-    final url = api.url('/#$hash').toString();
-    if (Platform.isWindows) {
-      await Process.run('rundll32', ['url.dll,FileProtocolHandler', url]);
-    } else if (Platform.isMacOS) {
-      await Process.run('open', [url]);
-    } else {
-      await Process.run('xdg-open', [url]);
-    }
-  }
 }

@@ -246,3 +246,15 @@ class TableState {
     }
   }
 }
+
+/// An event as `seat` saw it live: other hands and other players' draws hidden.
+Map<String, dynamic> maskEvent(Map<String, dynamic> ev, int seat) => switch (ev['type']) {
+      'start_kyoku' => {
+          ...ev,
+          'tehais': [
+            for (final (i, h) in (ev['tehais'] as List).indexed) i == seat ? h : [for (final _ in h as List) '?'],
+          ],
+        },
+      'tsumo' when ev['actor'] != seat => {...ev, 'pai': '?'},
+      _ => ev,
+    };

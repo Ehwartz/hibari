@@ -6,9 +6,11 @@ import 'package:flutter/foundation.dart';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../app/api.dart';
 import '../app/prefs.dart';
 import '../app/theme.dart';
 import '../table/aids.dart';
+import '../table/describe.dart' show callName;
 import '../table/state.dart';
 import '../table/table_view.dart';
 import '../table/tiles.dart';
@@ -162,6 +164,24 @@ List<HintRow> hintRows(List? hint) => [
       for (final h in hint ?? const [])
         HintRow(verb: hintVerb[h['type']] ?? '${h['type']}', tiles: [for (final t in (h['tiles'] as List? ?? const [])) '$t'], prob: (h['prob'] as num).toDouble()),
     ];
+
+/// Rows from a review decision: the AI's top three, plus what you did when not among them.
+List<HintRow> reviewRows(ReviewDecision d, {bool qView = false}) {
+  final ranked = d.probs.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
+  final shown = ranked.take(3).toList();
+  final yours = ranked.where((e) => e.key == d.actual).firstOrNull;
+  if (yours != null && !shown.contains(yours)) shown.add(yours);
+  return [
+    for (final e in shown)
+      HintRow(
+        verb: callName(e.key) ?? '打',
+        tiles: callName(e.key) == null ? [e.key] : const [],
+        prob: e.value,
+        value: qView ? d.gapOf(e.key) : null,
+        yours: e.key == d.actual,
+      ),
+  ];
+}
 
 class HintPanel extends StatelessWidget {
   const HintPanel({super.key, required this.rows, required this.title, this.empty = '等待决策…'});

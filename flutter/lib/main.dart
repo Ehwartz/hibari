@@ -18,10 +18,12 @@ import 'app/backend.dart';
 import 'app/prefs.dart';
 import 'app/theme.dart';
 import 'pages/home.dart';
+import 'pages/drill_page.dart';
 import 'pages/logs_page.dart';
 import 'pages/new_game_page.dart';
 import 'pages/play_page.dart';
-import 'pages/pending.dart';
+import 'pages/quiz_page.dart';
+import 'pages/stats_page.dart';
 import 'pages/replay_page.dart';
 import 'pages/settings_page.dart';
 import 'pages/user_page.dart';
@@ -138,8 +140,11 @@ class PageRouter extends StatelessWidget {
     if (r.startsWith('/play/')) return PlayPage(key: ValueKey(r), gameId: r.substring('/play/'.length).split('?').first);
     if (r.startsWith('/logs')) return const LogsPage();
     if (r.startsWith('/replay/')) return ReplayPage.fromRoute(r);
-    if (r.startsWith('/drill')) return const PendingPage(title: '练习', webPath: '/drill', phase: '练习与数据');
-    if (r.startsWith('/stats')) return const PendingPage(title: '数据', webPath: '/stats', phase: '练习与数据');
+    if (r.startsWith('/drill/run')) return DrillRunPage.fromRoute(r);
+    if (r.startsWith('/drill/wait')) return const WaitQuizPage();
+    if (r.startsWith('/drill/score')) return const ScoreQuizPage();
+    if (r.startsWith('/drill')) return const DrillPage();
+    if (r.startsWith('/stats')) return const StatsPage();
     return const HomePage();
   }
 }

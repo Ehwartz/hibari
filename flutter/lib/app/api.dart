@@ -205,6 +205,19 @@ class Api {
   Future<List<Map<String, dynamic>>> log(String id) async =>
       [for (final e in (await get('/api/logs/$id'))['events']) e as Map<String, dynamic>];
 
+  /// 何切练习: the question bank, your results, and the games not reviewed yet.
+  Future<Map<String, dynamic>> drills() async => await get('/api/drills') as Map<String, dynamic>;
+  Future<Map<String, dynamic>> answerDrill(String id, String choice) async =>
+      await post('/api/drills/answer', {'id': id, 'choice': choice}) as Map<String, dynamic>;
+  Future<void> resetDrills() => delete('/api/drills/results');
+
+  /// 听牌练习 (mode mixed | chinitsu) and 点数计算: a generated question with its answer.
+  Future<Map<String, dynamic>> waitQuiz(String mode) async => await get('/api/quiz/wait?mode=$mode') as Map<String, dynamic>;
+  Future<Map<String, dynamic>> scoreQuiz() async => await get('/api/quiz/score') as Map<String, dynamic>;
+
+  /// Stats of the given games: the numbers, the games, and the AI agreement per situation.
+  Future<Map<String, dynamic>> statsFor(List<String> ids) async => await post('/api/stats', {'game_ids': ids}) as Map<String, dynamic>;
+
   /// The aggregate stats of your games (null fields where there is nothing to count).
   Future<Map<String, num?>?> stats() async {
     final r = await post('/api/stats', {'game_ids': null});
