@@ -1,5 +1,4 @@
 // App-wide state: the backend and its API, the shared settings, the current page.
-import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 
@@ -39,17 +38,5 @@ class App {
     final ai = const ['avatar_ai1', 'avatar_ai2', 'avatar_ai3'].indexOf(asset);
     final presets = s?.avatarPresets ?? const [];
     return ai >= 0 && ai < presets.length ? api.url(presets[ai]).toString() : null;
-  }
-
-  /// A file or folder from the web frontend's public folder (tile art, logo), shared until the
-  /// web frontend is retired; the release ships it in frontend/dist.
-  static String? resource(String rel) {
-    final root = backend.root ?? findRoot();
-    if (root == null) return null;
-    for (final dir in ['frontend/public', 'frontend/dist']) {
-      final path = '$root/$dir/$rel';
-      if (FileSystemEntity.typeSync(path) != FileSystemEntityType.notFound) return path;
-    }
-    return null;
   }
 }

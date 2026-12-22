@@ -16,10 +16,10 @@ macOS（Apple Silicon）
   2. 本程序未经 Apple 签名，首次运行前请在“终端”中执行一次：
        xattr -dr com.apple.quarantine /Applications/Hibari.app
      （若未移动到“应用程序”，请替换为 Hibari.app 的实际路径。）
-  3. 双击 Hibari.app。关闭窗口后按 Cmd+Q 退出。
+  3. 双击 Hibari.app。关闭窗口即退出。
 
 Linux（x86_64）
-  在终端中运行 ./start.sh。关闭程序窗口即退出。
+  运行 ./start.sh（或 ui/hibari）。关闭程序窗口即退出。
 
 模型权重
 --------
@@ -32,8 +32,8 @@ AI 需要 Mortal 模型权重 mortal.pth，位于：
 --------
 - Windows 10 / 11（64 位）、macOS 11 以上（Apple Silicon）或 Linux（x86_64，glibc 2.39 以上，
   如 Ubuntu 24.04、Debian 13、Fedora 40 及更新版本）
-- Google Chrome（推荐）、Microsoft Edge 或 Chromium
-- 不需要显卡，不需要安装 Python。约 1.5 GB 磁盘空间
+- 不需要浏览器、显卡，也不需要安装 Python。约 1.5 GB 磁盘空间
+- Linux 需要桌面环境的 GTK 3；声音需要 GStreamer（常见发行版的桌面版均已自带）
 
 数据
 ----
@@ -44,16 +44,19 @@ AI 需要 Mortal 模型权重 mortal.pth，位于：
 
 遇到问题
 --------
-启动失败时会显示提示；详细日志位于数据目录中的 launcher.log 和 server.log。
+启动失败时程序窗口里会显示原因；后端日志位于数据目录中的 server.log，
+在线更新的记录位于 data/update 中的 handoff.log 和 updater.log。
 
 许可与致谢
 ----------
-本程序以 GNU AGPL-3.0 发布（见 LICENSE），源代码随附于程序目录（backend、scripts、
-mjbot_mortal 中的 .py 文件），也可在 https://github.com/Ehwartz/hibari 获取。
+本程序以 GNU AGPL-3.0 发布（见 LICENSE）。后端源代码随附于程序目录（backend、scripts、
+mjbot_mortal 中的 .py 文件）；完整源代码（含 flutter 目录中的界面）可在
+https://github.com/Ehwartz/hibari 获取。
 - Mortal（AI 模型与 libriichi）：https://github.com/Equim-chan/Mortal ，AGPL-3.0
 - 牌面图：FluffyStuff/riichi-mahjong-tiles，CC0
 - 点数计算：mahjong（MahjongRepository），MIT
 - 语音：VOICEVOX:四国めたん、VOICEVOX:ずんだもん、VOICEVOX:九州そら、VOICEVOX:東北きりたん
   （音源利用规约：https://zunko.jp/con_ongen_kiyaku.html ）
+- 界面：Flutter（BSD），所用开源组件的许可见程序内“设置 → 更新 → 开源许可”
 - Python 运行时：python-build-standalone（PSF License）；PyTorch（BSD）等依赖见 runtime/python
 - 模型权重 mortal.pth 不属于本程序，不受本程序许可证约束，请勿公开再分发。

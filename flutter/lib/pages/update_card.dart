@@ -75,6 +75,16 @@ class _UpdateCardState extends State<UpdateCard> {
           const CardTitle('更新'),
           const SizedBox(width: 12),
           Text('当前版本 v${_status?['current'] ?? '…'}${git ? '（源码运行）' : ''}', style: TextStyle(fontSize: 13, color: C.w(0.55))),
+          const Spacer(),
+          LinkText(
+            '开源许可',
+            onTap: () => showLicensePage(
+              context: context,
+              applicationName: '雲雀 Hibari',
+              applicationVersion: 'v${_status?['current'] ?? ''}',
+              applicationLegalese: 'GNU AGPL-3.0 · https://github.com/Ehwartz/hibari',
+            ),
+          ),
         ]),
         const Hint('从 GitHub 获取新版本。设置、牌谱、头像、练习记录和模型权重都会保留。'),
         const SizedBox(height: 12),
@@ -109,8 +119,12 @@ class _UpdateCardState extends State<UpdateCard> {
               onPressed: _busy != null
                   ? null
                   : () => _run('restart', () async {
-                        await App.api.updateRestart();
-                        setState(() => _note = '新界面还不能自动重启：请关闭 Hibari 后重新打开${ready ? '，更新会在下次由启动器启动时完成' : ''}。');
+                        final r = await App.api.updateRestart();
+                        if (!App.backend.owned) {
+                          setState(() => _note = '后端不是由本程序启动的（--backend）：请自行重启后端和程序。');
+                          return;
+                        }
+                        await App.backend.restart(apply: r['apply'] == true);
                       }),
             ),
         ]),

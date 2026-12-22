@@ -2,8 +2,8 @@
 
     uv run uvicorn backend.server.app:app --port 8000
 
-If ``frontend/dist`` exists (``npm run build``), the built UI is served at
-``/`` as well, so a single process is enough (used by ``scripts/launch.py``).
+The desktop app (``flutter/``) starts it on a free local port and talks to it over
+HTTP and WebSocket.
 """
 from __future__ import annotations
 
@@ -17,7 +17,6 @@ from typing import Literal
 
 from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse
-from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from backend import mortal, storage, update
@@ -433,22 +432,3 @@ class StatsQuery(BaseModel):
 async def stats(q: StatsQuery) -> dict:
     return await asyncio.to_thread(storage.compute_stats, storage.load_settings(), q.game_ids)
 
-
-FRONTEND_DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"
-
-
-class FrontendFiles(StaticFiles):
-    """The built UI. index.html must be revalidated on every load (otherwise Chrome's heuristic
-    cache keeps showing the previous build after an update); hashed assets never change."""
-
-    async def get_response(self, path: str, scope):
-        response = await super().get_response(path, scope)
-        if path.replace("\\", "/").startswith("assets/"):  # an OS path (backslashes on Windows)
-            response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
-        else:
-            response.headers["Cache-Control"] = "no-cache"
-        return response
-
-
-if FRONTEND_DIST.is_dir():  # mounted last so /api routes take precedence
-    app.mount("/", FrontendFiles(directory=FRONTEND_DIST, html=True), name="frontend")

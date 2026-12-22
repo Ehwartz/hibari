@@ -1,6 +1,5 @@
 // HTTP client for the backend's /api (backend/server/app.py) and the data it returns.
-// Mirrors frontend/src/lib/api.ts; settings stay a JSON map so fields this client
-// doesn't know about survive a save.
+// Settings stay a JSON map so fields this client doesn't know about survive a save.
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';

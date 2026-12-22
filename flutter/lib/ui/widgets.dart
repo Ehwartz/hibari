@@ -1,11 +1,9 @@
 // Shared building blocks: raised card, buttons, error box, empty state, rank badge,
-// avatar, logo (the web frontend's Shell.tsx / Logs.tsx / Avatar.tsx look).
-import 'dart:io';
+// avatar, logo.
 
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../app/app_state.dart';
 import '../app/theme.dart';
 
 /// A raised surface: faint top-lit gradient, hairline border, soft shadow below.
@@ -171,9 +169,7 @@ class Logo extends StatelessWidget {
   final double height, opacity;
   @override
   Widget build(BuildContext context) {
-    final path = App.resource('logo/hibari-small.svg');
-    if (path == null) return SizedBox(height: height, width: height);
-    return Opacity(opacity: opacity, child: SvgPicture.file(File(path), height: height));
+    return Opacity(opacity: opacity, child: SvgPicture.asset('assets/logo/hibari-small.svg', height: height));
   }
 }
 

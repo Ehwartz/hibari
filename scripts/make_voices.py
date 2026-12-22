@@ -3,7 +3,7 @@
     # start the engine first (e.g. D:/VOICEVOX/engine/run.exe), then:
     uv run python -m scripts.make_voices [--engine http://127.0.0.1:50021] [--policies DIR]
 
-Writes frontend/src/assets/voice/<player>/<name>.wav for the four players and credits.json there
+Writes flutter/assets/voice/<player>/<name>.wav for the four players and credits.json there
 ({player: "VOICEVOX:<character>"}; the characters' terms require the credit). The UI imports the
 clips at build time (inlined into small JS chunks), so the browser never requests a .wav file:
 download managers such as IDM intercept those. With --policies, each character's terms of use (from
@@ -21,7 +21,7 @@ import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-OUT = ROOT / "frontend" / "src" / "assets" / "voice"
+OUT = ROOT / "flutter" / "assets" / "voice"
 
 # player -> VOICEVOX character (style ノーマル); four distinct voices, all from the 東北ずん子
 # project, so one set of terms applies (https://zunko.jp/con_ongen_kiyaku.html: credit required)

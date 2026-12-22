@@ -1,8 +1,9 @@
 """Where Hibari's files live.
 
-``ROOT`` is the app folder (sources, frontend/dist, mjbot_mortal). ``DATA`` holds
-the user's files (settings, logs, avatars, drill results): ``ROOT/data`` by
-default, or ``$HIBARI_DATA``. The macOS app bundle sets it to
+``ROOT`` is the app folder (sources and mjbot_mortal; in a package also the
+Flutter app in ui/). ``DATA`` holds the user's files (settings, logs, avatars,
+drill results): ``ROOT/data`` by default, or ``$HIBARI_DATA``. The Flutter app
+always passes ``HIBARI_DATA``; from the macOS app bundle it is
 ``~/Library/Application Support/Hibari/data``, because an app bundle must not be
 written to.
 """

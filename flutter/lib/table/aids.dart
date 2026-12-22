@@ -77,7 +77,7 @@ bool furitenAfter(TableState st, int me, String discard, List<Wait> waits) {
 //
 //   risk(tile vs opponent) = P(opponent tenpai) × P(deal in | tenpai, tile category)
 //
-// An estimate for ranking danger, not an exact probability (see frontend/src/lib/danger.ts).
+// An estimate for ranking danger, not an exact probability (docs/ARCHITECTURE.md, deal-in risk).
 
 class OpponentDanger {
   OpponentDanger(this.seat, this.rel, this.tenpai, this.riichi, this.risk);

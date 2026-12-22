@@ -1,5 +1,5 @@
-// Small UI switches kept between runs (the web frontend's localStorage): the display
-// aids, the game's auto-play options, AI hints. One JSON file in the data folder.
+// Small UI switches kept between runs: the display aids, the game's auto-play
+// options, AI hints. One JSON file in the data folder.
 import 'dart:convert';
 import 'dart:io';
 

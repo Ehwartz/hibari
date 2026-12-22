@@ -1,5 +1,4 @@
 // mjai tile strings: 1m..9m, 1p..9p, 1s..9s, E S W N P F C, red fives 5mr 5pr 5sr.
-// Labels: the same tables as frontend/src/lib/labels.ts.
 
 const honors = ['E', 'S', 'W', 'N', 'P', 'F', 'C'];
 const _honorFace = {'E': 'Ton', 'S': 'Nan', 'W': 'Shaa', 'N': 'Pei', 'P': 'Haku', 'F': 'Hatsu', 'C': 'Chun'};

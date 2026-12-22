@@ -2,8 +2,6 @@
 __pycache__/
 .pytest_cache/
 data/
-node_modules/
-dist/
 mjbot_mortal/.akagi/
 mjbot_mortal/settings.toml
 

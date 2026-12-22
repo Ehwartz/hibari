@@ -1,33 +1,32 @@
 // Hibari.exe: entry point of the portable release.
-// Runs the bundled Python (runtime\python\pythonw.exe -m scripts.launch) from the exe's folder.
+// Starts the Flutter app (ui\hibari.exe), which starts the backend with the bundled Python. The app
+// lives in ui\ because its build has a data\ folder of its own next to the exe; Hibari.exe stays at the
+// top so shortcuts, and the updater of older versions, keep starting the right thing.
 // Built by scripts/build_release.py with the .NET Framework csc.exe that ships with Windows.
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Windows.Forms;
 
 static class Program
 {
     [STAThread]
-    static void Main()
+    static void Main(string[] args)
     {
         string dir = AppDomain.CurrentDomain.BaseDirectory;
-        string python = Path.Combine(dir, "runtime", "python", "pythonw.exe");
-        if (!File.Exists(python))
+        string app = Path.Combine(dir, "ui", "hibari.exe");
+        if (!File.Exists(app) || !File.Exists(Path.Combine(dir, "runtime", "python", "pythonw.exe")))
         {
-            MessageBox.Show("找不到 runtime\\python\\pythonw.exe。\n请把压缩包完整解压后再运行 Hibari.exe。",
+            MessageBox.Show("找不到 ui\\hibari.exe 或 runtime\\python。\n请把压缩包完整解压后再运行 Hibari.exe。",
                 "雲雀 Hibari", MessageBoxButtons.OK, MessageBoxIcon.Error);
             return;
         }
-        var psi = new ProcessStartInfo(python, "-m scripts.launch")
+        var psi = new ProcessStartInfo(app, string.Join(" ", args.Select(a => "\"" + a + "\"")))
         {
             WorkingDirectory = dir,
             UseShellExecute = false,
         };
-        // the bundled interpreter must not pick up another Python installation's settings
-        foreach (string name in new[] { "PYTHONPATH", "PYTHONHOME", "PYTHONSTARTUP", "PYTHONUSERBASE", "VIRTUAL_ENV" })
-            psi.EnvironmentVariables.Remove(name);
-        psi.EnvironmentVariables["PYTHONNOUSERSITE"] = "1";
         Process.Start(psi);
     }
 }

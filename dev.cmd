@@ -1,17 +1,9 @@
 @echo off
-rem Start backend (port 8000) and frontend (port 5173) in two windows, then open the browser.
+rem Development: the app in debug mode with hot reload (r / R in this window); it starts the backend.
+rem To work on the backend with auto-reload instead, run it yourself and attach the app:
+rem   uv run uvicorn backend.server.app:app --reload --port 8000
+rem   cd flutter ^&^& flutter run -d windows --dart-entrypoint-args=--backend --dart-entrypoint-args=http://127.0.0.1:8000
 cd /d "%~dp0"
-
-if not exist frontend\node_modules (
-  echo Installing frontend dependencies...
-  pushd frontend
-  call npm install
-  popd
-)
-
-start "hibari backend" cmd /k uv run uvicorn backend.server.app:app --port 8000
-start "hibari frontend" /d frontend cmd /k npm run dev
-
-rem give both servers a moment to come up
-timeout /t 5 /nobreak >nul
-start "" http://localhost:5173
+if not exist .venv\Scripts\pythonw.exe uv sync
+cd flutter
+flutter run -d windows

@@ -1,14 +1,14 @@
 """Swap a downloaded Hibari package into the installed one, then start Hibari again.
 
-Started by the launcher after it has stopped the app, from a copy of the Python runtime (standard
+Started by ``scripts/handoff.py`` once the app has quit, from a copy of the Python runtime (standard
 library only), so that no file being replaced is in use:
 
-    python updater.py <launcher pid> <installed root> <new root> <log file> -- <relaunch command...>
+    python updater.py <hand-off pid> <installed root> <new root> <log file> -- <relaunch command...>
 
-It waits for the launcher to exit, then merges <new root> into <installed root>:
+It waits for the hand-off to exit, then merges <new root> into <installed root>:
 
 * ``data`` is skipped: your settings, logs, avatars and drill results stay as they are;
-* ``runtime``, ``backend``, ``scripts`` and ``frontend`` are replaced as a whole (no stale files);
+* ``runtime``, ``backend``, ``scripts`` and ``ui`` (the app) are replaced as a whole (no stale files);
 * everything else is merged file by file, so files only you have (``mjbot_mortal/mortal.pth``, preset
   avatars) stay.
 
@@ -25,7 +25,7 @@ import time
 from pathlib import Path
 
 KEEP = {"data"}
-REPLACE = {"runtime", "backend", "scripts", "frontend"}
+REPLACE = {"runtime", "backend", "scripts", "ui", "frontend"}  # frontend: the old web UI, in older packages
 
 
 def long_path(p: Path) -> Path:
@@ -49,7 +49,7 @@ def wait_exit(pid: int, timeout: float = 60) -> None:
         if h:
             ctypes.windll.kernel32.WaitForSingleObject(h, int(timeout * 1000))
             ctypes.windll.kernel32.CloseHandle(h)
-        time.sleep(1.5)  # let its children (server, browser) release their files too
+        time.sleep(1.5)  # let its children release their files too
         return
     while time.time() < end:
         try:

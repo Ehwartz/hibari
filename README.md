@@ -37,8 +37,12 @@ mjbot_mortal/mortal.pth
 另需：
 
 - Python 3.12，使用 [uv](https://docs.astral.sh/uv/) 管理依赖
-- Node.js（LTS），用于构建前端，`npm` 须在 `PATH` 中
-- Google Chrome、Microsoft Edge 或 Chromium
+- [Flutter](https://docs.flutter.dev/get-started/install) 3.50，`flutter` 须在 `PATH` 中，
+  以及所在系统的桌面构建工具（Windows：Visual Studio 的 C++ 桌面开发组件；macOS：Xcode；
+  Linux：clang、cmake、ninja、GTK 3 与 GStreamer 的开发包）
+
+界面是 `flutter/` 中的 Flutter 桌面程序，后端是 Python（FastAPI）。程序启动时自行在本机
+空闲端口上拉起后端，退出时一并结束，不需要浏览器。
 
 ## 安装与启动
 
@@ -46,7 +50,6 @@ Windows：
 
 ```powershell
 uv sync
-cd frontend; npm install; cd ..
 .\start.cmd
 ```
 
@@ -54,18 +57,15 @@ macOS / Linux：
 
 ```sh
 uv sync
-(cd frontend && npm install)
 ./start.sh
 ```
 
-macOS 也可以在访达中双击 `start.command`。
+首次启动会先构建程序（约一两分钟）；拉取界面改动后，在 `flutter/` 中重新执行
+`flutter build windows --release`（macOS / Linux 换成 `macos` / `linux`）。
 
-启动脚本会启动后端服务，并以应用窗口形式打开界面；关闭窗口即退出程序。
-在 macOS 上关闭窗口后浏览器进程仍会保留，请按 Cmd+Q 退出。未安装 Chromium
-内核浏览器时，界面会在系统默认浏览器中打开。
-
-开发时使用 `dev.cmd`（Windows）或 `./dev.sh`（macOS / Linux）。运行测试使用
-`uv run pytest`。
+开发时使用 `dev.cmd`（Windows，调试模式，支持热重载）或 `./dev.sh`（macOS / Linux，
+另外以自动重载方式运行后端）。运行测试使用 `uv run pytest`，界面检查使用
+`flutter analyze`。详见 [flutter/README.md](flutter/README.md)。
 
 ## 数据存储
 
@@ -77,7 +77,7 @@ macOS 也可以在访达中双击 `start.command`。
 uv run python -m scripts.build_release
 ```
 
-在当前系统上生成免安装版本，内置 Python 运行环境：
+在当前系统上构建 Flutter 程序，生成免安装版本，内置 Python 运行环境：
 
 | 系统 | 产物 | 启动方式 |
 |---|---|---|
@@ -101,7 +101,7 @@ uv run python -m scripts.add_weights <安装包路径>
 本项目以 [GNU AGPL-3.0](LICENSE) 发布。本项目在进程内调用以 AGPL-3.0 授权的
 Mortal 与 libriichi，因此整体采用相同许可证。
 
-模型权重不属于本仓库，不受本仓库许可证约束。`frontend/src/assets/voice/` 中的语音文件
+模型权重不属于本仓库，不受本仓库许可证约束。`flutter/assets/voice/` 中的语音文件
 同样不受 AGPL-3.0 约束，其使用须遵循上述音源利用规约并保留署名。
 
 ## 致谢

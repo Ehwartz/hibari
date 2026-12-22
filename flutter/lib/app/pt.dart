@@ -1,4 +1,4 @@
-// pt of a game for one seat, mirroring backend storage.game_point (frontend/src/lib/pt.ts).
+// pt of a game for one seat, mirroring backend storage.game_point.
 import 'api.dart';
 
 const _uma = [20, 10, -10, -20];

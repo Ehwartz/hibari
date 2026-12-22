@@ -1,11 +1,9 @@
 // A single tile as a widget (for pages, not the table): ivory face with the art, the
 // ivory and orange layers showing below, a contact shadow. Same look as table_view.dart.
-import 'dart:io';
 
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../app/app_state.dart';
 import '../table/tiles.dart';
 
 class TileWidget extends StatelessWidget {
@@ -20,7 +18,7 @@ class TileWidget extends StatelessWidget {
     final h = width * 1.36;
     final d = width * 0.16;
     final r = BorderRadius.circular(width * 0.13);
-    final path = back ? null : App.resource('tiles/${faceFile(tile)}.svg');
+    final path = back ? null : 'assets/tiles/${faceFile(tile)}.svg';
     return SizedBox(
       width: width,
       height: h + d,
@@ -64,7 +62,7 @@ class TileWidget extends StatelessWidget {
             ),
             child: path == null
                 ? null
-                : Center(child: SvgPicture.file(File(path), width: width * 0.98, height: width * 0.98 * 4 / 3)),
+                : Center(child: SvgPicture.asset(path, width: width * 0.98, height: width * 0.98 * 4 / 3)),
           ),
         ),
       ]),

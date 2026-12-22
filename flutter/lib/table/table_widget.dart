@@ -10,17 +10,14 @@ import 'package:material_ui/material_ui.dart';
 import '../app/app_state.dart';
 import '../app/theme.dart';
 import 'layout.dart';
+import 'points.dart';
 import 'state.dart';
 import 'table_view.dart';
 
 Future<Faces>? _faces;
 
-/// The tile faces, rasterised once (frontend/public/tiles).
-Future<Faces> loadFaces() => _faces ??= () async {
-      final dir = App.resource('tiles');
-      if (dir == null) throw StateError('找不到牌面图案（frontend/public/tiles）');
-      return Faces.load(dir);
-    }();
+/// The tile faces, rasterised once (assets/tiles).
+Future<Faces> loadFaces() => _faces ??= Faces.load();
 
 /// The cloth chosen in the settings: preset colours, or the uploaded picture.
 class FeltChoice {
@@ -92,10 +89,11 @@ class _TableViewState extends State<TableView> with SingleTickerProviderStateMix
   String? _error;
   double _now = 0;
   bool _dirty = true;
+  bool _active = false; // something moved or faded at the last tick
   ui.Image? _feltImage;
   String? _feltUrl;
-  double _calloutAt = -10;
   int? _hover;
+  bool _gaps = false; // mouse on the centre console: 点差
   ({int id, double x, int insert})? _drag;
   Size _size = Size.zero;
   String _round = '';
@@ -153,25 +151,27 @@ class _TableViewState extends State<TableView> with SingleTickerProviderStateMix
       _round = round;
       _refresh(animate: widget.animate, deal: deal);
     }
-    if (widget.decor.callout?.key != old.decor.callout?.key && widget.decor.callout != null) {
-      _calloutAt = _now;
-    }
     _dirty = true;
   }
 
   void _tick(Duration elapsed) {
     _now = elapsed.inMicroseconds / 1e6;
     final moving = _sprites.values.any((s) => s.busy(_now) || (s.spawn && _now < s.t0 + s.delay + s.dur));
-    final fading = widget.decor.callout != null && _now - _calloutAt < 1.7;
-    if (_dirty || moving || fading) {
+    // the frame after the motion ends too: the last frame painted while moving shows the tiles
+    // a little short of their places (and without their marks, e.g. the AI hint on a draw)
+    final settled = _active && !moving;
+    if (_dirty || moving || settled) {
       _repaint.value++;
       _dirty = false;
     }
+    _active = moving;
   }
+
+  double? _front; // the cloth's half width, for the front row (null: no front row)
 
   void _refresh({required bool animate, bool deal = false}) {
     final st = widget.state;
-    final targets = compute(st, widget.openHands);
+    final targets = compute(st, widget.openHands, doraOnTable: !widget.decor.doraPanel, front: _front);
     _sprites.removeWhere((id, sp) => !targets.containsKey(id));
     for (final e in _sprites.entries) {
       e.value.name = st.tileName[e.key]!; // a hidden tile turned out to be this one
@@ -202,7 +202,7 @@ class _TableViewState extends State<TableView> with SingleTickerProviderStateMix
 
   /// Your hand tiles (hand, then the draw) with their rectangles, in widget pixels.
   List<(int, Rect)> _handRects() {
-    final g = tableGeometry(_size);
+    final g = tableGeometry(_size, widget.decor);
     final seat = widget.state.seats[widget.state.human];
     final out = <(int, Rect)>[];
     for (final id in [...seat.hand, if (seat.drawn >= 0) seat.drawn]) {
@@ -221,6 +221,18 @@ class _TableViewState extends State<TableView> with SingleTickerProviderStateMix
       if (r.contains(pos)) return id;
     }
     return null;
+  }
+
+  void _setGaps(Offset? pos) {
+    var on = false;
+    if (pos != null && widget.state.started) {
+      final g = tableGeometry(_size, widget.decor);
+      final p = (pos - g.origin) / g.px;
+      on = p.dx.abs() <= consoleHalf && p.dy.abs() <= consoleHalf;
+    }
+    if (on == _gaps) return;
+    setState(() => _gaps = on);
+    _dirty = true;
   }
 
   void _setHover(int? id) {
@@ -244,7 +256,7 @@ class _TableViewState extends State<TableView> with SingleTickerProviderStateMix
     final id = _hit(pos);
     final seat = widget.state.seats[widget.state.human];
     if (id == null || !seat.hand.contains(id)) return;
-    final g = tableGeometry(_size);
+    final g = tableGeometry(_size, widget.decor);
     _drag = (id: id, x: (pos.dx - g.origin.dx) / g.px, insert: _insertAt(pos.dx));
     _dirty = true;
   }
@@ -252,7 +264,7 @@ class _TableViewState extends State<TableView> with SingleTickerProviderStateMix
   void _dragUpdate(Offset pos) {
     final d = _drag;
     if (d == null) return;
-    final g = tableGeometry(_size);
+    final g = tableGeometry(_size, widget.decor);
     _drag = (id: d.id, x: (pos.dx - g.origin.dx) / g.px, insert: _insertAt(pos.dx));
     _dirty = true;
   }
@@ -284,19 +296,47 @@ class _TableViewState extends State<TableView> with SingleTickerProviderStateMix
         faces: faces,
         now: () => _now,
         repaint: _repaint,
-        calloutAt: _calloutAt,
         hover: _hover,
         drag: _drag,
+        gaps: _gaps,
         decor: widget.decor.copyWith(felt: felt.colors, feltImage: _feltImage),
       ),
     );
     return LayoutBuilder(builder: (context, box) {
       _size = box.biggest;
-      if (!interactive) return paint;
-      return MouseRegion(
+      // the front row's melds follow the cloth's width: lay out again when it changes
+      final front = widget.decor.front ? feltHalfWidth(_size, widget.decor) : null;
+      if (front != _front) {
+        _front = front;
+        _refresh(animate: false);
+      }
+      final g = tableGeometry(_size, widget.decor);
+      return Stack(children: [
+        Positioned.fill(child: _input(paint, interactive)),
+        if (_gaps)
+          Positioned(
+            left: g.origin.dx - 150,
+            top: g.origin.dy + (consoleHalf + 0.5) * g.px,
+            child: IgnorePointer(child: GapPanel(state: widget.state)),
+          ),
+      ]);
+    });
+  }
+
+  Widget _input(Widget paint, bool interactive) {
+    if (!interactive) {
+      return MouseRegion(onHover: (e) => _setGaps(e.localPosition), onExit: (_) => _setGaps(null), child: paint);
+    }
+    return MouseRegion(
         cursor: _hover != null && widget.onTileTap != null ? SystemMouseCursors.click : MouseCursor.defer,
-        onHover: (e) => _setHover(_hit(e.localPosition)),
-        onExit: (_) => _setHover(null),
+        onHover: (e) {
+          _setHover(_hit(e.localPosition));
+          _setGaps(e.localPosition);
+        },
+        onExit: (_) {
+          _setHover(null);
+          _setGaps(null);
+        },
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTapUp: (e) {
@@ -314,6 +354,81 @@ class _TableViewState extends State<TableView> with SingleTickerProviderStateMix
           child: paint,
         ),
       );
-    });
+  }
+}
+
+/// 点差 (while the mouse is on the centre console): what it takes to overtake each player
+/// ahead of you.
+class GapPanel extends StatelessWidget {
+  const GapPanel({super.key, required this.state});
+  final TableState state;
+
+  static const _rel = ['', '下家', '对家', '上家'];
+
+  @override
+  Widget build(BuildContext context) {
+    final s = state;
+    final rows = comebacks(s.scores, s.human, s.oya, s.honba, s.kyotaku)
+      ..sort((a, b) => (a.seat - s.human + 4) % 4 - (b.seat - s.human + 4) % 4);
+    final dim = C.w(0.45);
+    return Container(
+      width: 300,
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
+      decoration: BoxDecoration(
+        color: const Color(0xE6000000),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: C.w(0.15)),
+        boxShadow: const [BoxShadow(color: Color(0x99000000), blurRadius: 24, offset: Offset(0, 8))],
+      ),
+      child: DefaultTextStyle(
+        style: const TextStyle(fontSize: 12.5, color: Colors.white),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
+          for (final (i, r) in rows.indexed)
+            Container(
+              padding: const EdgeInsets.symmetric(vertical: 6),
+              decoration: BoxDecoration(border: i < rows.length - 1 ? Border(bottom: BorderSide(color: C.w(0.1))) : null),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                Row(crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
+                  Text(_rel[(r.seat - s.human + 4) % 4], style: TextStyle(color: C.w(0.55))),
+                  const SizedBox(width: 8),
+                  Expanded(child: Text(s.names[r.seat], overflow: TextOverflow.ellipsis)),
+                  Text(
+                    r.need != null ? '领先你 ${-r.gap}' : (r.gap != 0 ? '落后你 ${r.gap}' : '同分'),
+                    style: TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontFeatures: tabular,
+                      color: r.need != null ? const Color(0xFFFDA4AF) : const Color(0xFF6EE7B7),
+                    ),
+                  ),
+                ]),
+                if (r.need != null) ...[
+                  const SizedBox(height: 4),
+                  Row(children: [
+                    for (final way in WinWay.values) ...[
+                      if (way != WinWay.direct) const SizedBox(width: 4),
+                      Expanded(
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(vertical: 2),
+                          decoration: BoxDecoration(color: C.w(0.05), borderRadius: BorderRadius.circular(4)),
+                          child: Column(children: [
+                            Text(winWayNames[way]!, style: TextStyle(fontSize: 11, color: dim)),
+                            Text(
+                              r.need![way] ?? '役满也不够',
+                              style: r.need![way] != null ? const TextStyle(fontWeight: FontWeight.bold) : TextStyle(color: C.w(0.4)),
+                            ),
+                          ]),
+                        ),
+                      ),
+                    ],
+                  ]),
+                ],
+              ]),
+            ),
+          const SizedBox(height: 4),
+          Text('逆转所需的最小和牌，已算入本场和供托；同分时座位靠前（起家方向）者在上。',
+              style: TextStyle(fontSize: 10.5, height: 1.4, color: C.w(0.4))),
+        ]),
+      ),
+    );
   }
 }

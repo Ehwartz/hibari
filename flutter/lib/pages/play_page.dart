@@ -23,6 +23,7 @@ import '../table/table_widget.dart';
 import '../table/tiles.dart';
 import '../ui/shell.dart';
 import 'game_modals.dart';
+import 'play_hud.dart';
 import 'table_ui.dart';
 
 // Pause after each event (ms) so the game can be followed.
@@ -440,7 +441,9 @@ class _PlayPageState extends State<PlayPage> {
     final topHint = Aid.hints.on && hint != null && hint.isNotEmpty && hint.first['type'] == 'dahai' ? '${(hint.first['tiles'] as List).first}' : null;
     final mine = [...me.hand, if (me.drawn >= 0) me.drawn];
     final base = TableDecor(
-      callout: _callout,
+      wideFelt: gameDecor.wideFelt,
+      doraPanel: gameDecor.doraPanel,
+      front: gameDecor.front,
       dim: discardable == null ? const {} : {for (final id in mine) if (!discardable.contains(st.tileName[id])) id},
       glow: topHint == null ? const {} : {for (final id in mine) if (st.tileName[id] == topHint) id},
     );
@@ -468,7 +471,10 @@ class _PlayPageState extends State<PlayPage> {
             onPointerDown: (e) {
               if (e.buttons & kSecondaryMouseButton != 0) _rightClick();
             },
-            child: Stack(children: [
+            child: LayoutBuilder(builder: (context, box) {
+              final hud = FrontHud(box.biggest);
+              final callout = _callout;
+              return Stack(children: [
               Positioned.fill(
                 child: TableView(
                   state: st,
@@ -485,9 +491,11 @@ class _PlayPageState extends State<PlayPage> {
                   onReorder: Aid.autoSort.on ? null : _reorder,
                 ),
               ),
-              const Positioned(left: 18, top: 18, child: AutoPanel()),
-              if (Aid.hints.on) Positioned(right: 18, bottom: 24, child: HintPanel(rows: hintRows(hint), title: '$ai 推荐')),
-              if (calls.isNotEmpty) Positioned(right: 256, bottom: 24, child: ActionBar(key: ValueKey(_step), actions: calls, onAction: _act)),
+              if (st.started) ...hud.seats(st),
+              hud.topLeft([if (st.started) DoraPanel(st: st), const AutoPanel()]),
+              if (Aid.hints.on) hud.hint(HintPanel(rows: hintRows(hint), title: '$ai 推荐')),
+              if (calls.isNotEmpty) hud.buttons(CallButtons(key: ValueKey(_step), actions: calls, onAction: _act)),
+              if (callout != null) hud.fx(st, callout),
               if (risk != null)
                 Positioned(
                   left: 0,
@@ -515,7 +523,8 @@ class _PlayPageState extends State<PlayPage> {
                     HeaderPill(label: '返回主界面', color: C.emerald600, onTap: () => App.go('/')),
                   ]),
                 ),
-            ]),
+            ]);
+            }),
           ),
         ),
       ]),

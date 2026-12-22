@@ -1,5 +1,4 @@
-// Colours, type and the presets for the table cloth and the page background
-// (the same values as the web frontend: index.css, lib/appearance.ts).
+// Colours, type and the presets for the table cloth and the page background.
 import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';

@@ -1,9 +1,9 @@
-"""Render the app icons from the logo SVGs (frontend/public/logo/).
+"""Render the app icons from the logo SVGs (flutter/assets/logo/).
 
     uv run python -m scripts.make_icons
 
-Writes scripts/release/icons/: hibari.ico (Windows exe), hibari.icns (macOS app), hibari-256.png
-(Linux). Sizes up to 32 px use the simplified logo (no cloud / eye / wing line), larger ones the
+Writes scripts/release/icons/: hibari.ico (Windows), hibari.icns, hibari-256.png (Linux), and the same
+icons into the Flutter project (windows/runner/resources/app_icon.ico, the macOS AppIcon set). Sizes up to 32 px use the simplified logo (no cloud / eye / wing line), larger ones the
 full logo, both on a square canvas. PNGs are rendered by headless Chrome from the vector source
 (each size drawn natively, not downscaled); ICO and ICNS hold PNG entries, assembled here.
 """
@@ -11,6 +11,8 @@ from __future__ import annotations
 
 import base64
 import json
+import os
+import shutil
 import struct
 import subprocess
 import sys
@@ -24,10 +26,30 @@ from websockets.sync.client import connect
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from scripts.launch import find_browser  # noqa: E402
-
-LOGO = ROOT / "frontend" / "public" / "logo"
+LOGO = ROOT / "flutter" / "assets" / "logo"
 OUT = ROOT / "scripts" / "release" / "icons"
+FLUTTER = ROOT / "flutter"
+MAC_ICONS = FLUTTER / "macos" / "Runner" / "Assets.xcassets" / "AppIcon.appiconset"
+
+
+def find_browser() -> tuple[str, Path] | None:
+    """A Chromium browser to render with (only this dev tool needs one)."""
+    if sys.platform == "win32":
+        for base in (os.environ.get("PROGRAMFILES"), os.environ.get("PROGRAMFILES(X86)"), os.environ.get("LOCALAPPDATA")):
+            for rel in (("Google", "Chrome", "Application", "chrome.exe"), ("Microsoft", "Edge", "Application", "msedge.exe")):
+                if base and (p := Path(base).joinpath(*rel)).exists():
+                    return rel[0], p
+        return None
+    if sys.platform == "darwin":
+        for rel in ("Google Chrome.app/Contents/MacOS/Google Chrome", "Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
+                    "Chromium.app/Contents/MacOS/Chromium"):
+            if (p := Path("/Applications") / rel).exists():
+                return rel.split(".")[0], p
+        return None
+    for cmd in ("google-chrome", "google-chrome-stable", "microsoft-edge", "chromium", "chromium-browser"):
+        if p := shutil.which(cmd):
+            return cmd, Path(p)
+    return None
 SIZES = [16, 24, 32, 48, 64, 128, 256, 512, 1024]
 SMALL_MAX = 32
 
@@ -101,6 +123,9 @@ def main() -> None:
     (OUT / "hibari.ico").write_bytes(ico(pngs))
     (OUT / "hibari.icns").write_bytes(icns(pngs))
     (OUT / "hibari-256.png").write_bytes(pngs[256])
+    shutil.copy2(OUT / "hibari.ico", FLUTTER / "windows" / "runner" / "resources" / "app_icon.ico")
+    for s in (16, 32, 64, 128, 256, 512, 1024):
+        (MAC_ICONS / f"app_icon_{s}.png").write_bytes(pngs[s])
     for f in sorted(OUT.iterdir()):
         print(f"{f.name}: {f.stat().st_size // 1024} KB")
 

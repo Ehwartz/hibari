@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../app/api.dart';
 import '../app/app_state.dart';
+import '../app/sound.dart';
 import '../app/theme.dart';
 import '../ui/images.dart';
 import '../ui/shell.dart';
@@ -199,9 +200,19 @@ class _SettingsPageState extends State<SettingsPage> with SettingsEditor {
         ]),
         _section([
           const CardTitle('声音'),
-          _Volume(label: '牌音（打牌、发牌）', value: s.soundTiles, onChanged: (v) => set(() => s.soundTiles = v)),
-          _Volume(label: '语音（吃、碰、杠、立直、荣和、自摸）', value: s.soundVoice, onChanged: (v) => set(() => s.soundVoice = v)),
-          const Hint('试听要等对局画面迁移到新界面后提供。'),
+          _Volume(
+            label: '牌音（打牌、发牌）',
+            value: s.soundTiles,
+            onChanged: (v) => set(() => s.soundTiles = v),
+            onPreview: (v) => Sound.clack(v),
+          ),
+          _Volume(
+            label: '语音（吃、碰、杠、立直、荣和、自摸）',
+            value: s.soundVoice,
+            onChanged: (v) => set(() => s.soundVoice = v),
+            onPreview: (v) => Sound.voice('human', 'riichi', v),
+          ),
+          const Hint('松开滑块时试听。'),
         ]),
         const Padding(padding: EdgeInsets.only(bottom: 20), child: SizedBox(width: 640, child: UpdateCard())),
         _section([
@@ -514,10 +525,10 @@ class _Temp extends StatelessWidget {
 }
 
 class _Volume extends StatelessWidget {
-  const _Volume({required this.label, required this.value, required this.onChanged});
+  const _Volume({required this.label, required this.value, required this.onChanged, required this.onPreview});
   final String label;
   final double value;
-  final ValueChanged<double> onChanged;
+  final ValueChanged<double> onChanged, onPreview;
   @override
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.only(top: 12),
@@ -528,7 +539,7 @@ class _Volume extends StatelessWidget {
             Text(value == 0 ? '关' : '${(value * 100).round()}%', style: TextStyle(fontSize: 13, color: C.w(0.55), fontFeatures: tabular)),
           ]),
           const SizedBox(height: 8),
-          Slider(value: value.clamp(0, 1), divisions: 20, onChanged: onChanged),
+          Slider(value: value.clamp(0, 1), divisions: 20, onChanged: onChanged, onChangeEnd: onPreview),
         ]),
       );
 }

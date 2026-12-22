@@ -36,3 +36,10 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  assets:
+    - assets/tiles/
+    - assets/logo/
+    - assets/voice/human/
+    - assets/voice/ai1/
+    - assets/voice/ai2/
+    - assets/voice/ai3/

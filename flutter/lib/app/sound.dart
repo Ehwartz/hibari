@@ -1,16 +1,14 @@
 // Table sounds (lib/sound.ts): the tile clack is synthesised here (the same recipe as
-// the web version: two band-passed noise clicks and two short decaying sines) into a
-// few WAV variants; the call / riichi / win voices are the VOICEVOX clips in
-// frontend/src/assets/voice/<player>/<name>.wav. Played through a small pool of players
-// so sounds can overlap.
+// the web version had: two band-passed noise clicks and two short decaying sines) into
+// a few WAV variants; the call / riichi / win voices are the bundled VOICEVOX clips in
+// assets/voice/<player>/<name>.wav. Played through a small pool of players so sounds
+// can overlap.
 import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:audioplayers/audioplayers.dart';
 
-import 'app_state.dart';
-import 'backend.dart';
 
 class Sound {
   static final _pool = <AudioPlayer>[];
@@ -34,14 +32,14 @@ class Sound {
     }
   }
 
-  static Future<void> _play(String path, double volume) async {
+  static Future<void> _play(Source source, double volume) async {
     if (volume <= 0) return;
     final p = _player();
     if (p == null) return;
     try {
       await p.stop();
       await p.setVolume(volume.clamp(0, 1));
-      await p.play(DeviceFileSource(path));
+      await p.play(source);
     } catch (_) {}
   }
 
@@ -50,23 +48,13 @@ class Sound {
     _clacks ??= _makeClacks();
     final list = soft ? _softClacks! : _clacks!;
     if (list.isEmpty) return;
-    _play(list[_rnd.nextInt(list.length)], volume);
+    _play(DeviceFileSource(list[_rnd.nextInt(list.length)]), volume);
   }
 
   /// `player`: 'human' | 'ai1' | 'ai2' | 'ai3'; `name`: chi pon kan riichi ron tsumo.
   static void voice(String player, String name, double volume) {
-    final path = _voicePath(player, name);
-    if (path != null) _play(path, volume);
-  }
-
-  static String? _voicePath(String player, String name) {
-    final root = App.backend.root ?? findRoot();
-    if (root == null) return null;
-    for (final dir in ['assets/voice', 'frontend/src/assets/voice']) {
-      final f = File('$root/$dir/$player/$name.wav');
-      if (f.existsSync()) return f.path;
-    }
-    return null;
+    if (!const {'human', 'ai1', 'ai2', 'ai3'}.contains(player)) return;
+    _play(AssetSource('voice/$player/$name.wav'), volume);
   }
 
   /// The voice line for an event, if it has one.

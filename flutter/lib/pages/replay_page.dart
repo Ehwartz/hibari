@@ -24,6 +24,7 @@ import '../ui/shell.dart';
 import '../ui/tile_widget.dart';
 import '../ui/widgets.dart';
 import 'review_drawer.dart';
+import 'play_hud.dart';
 import 'table_ui.dart';
 
 class ReplayPage extends StatefulWidget {
@@ -279,12 +280,12 @@ class _ReplayPageState extends State<ReplayPage> {
           for (final r in s.river)
             if (r.tsumogiri) r.id,
     };
-    final ev = _events![_index];
-    final shout = calloutText(ev);
     final base = TableDecor(
       notes: notes,
       dim: dim,
-      callout: shout == null ? null : Callout((ev['actor'] as num).toInt(), shout, _index),
+      wideFelt: gameDecor.wideFelt,
+      doraPanel: gameDecor.doraPanel,
+      front: gameDecor.front,
     );
     return _aids.decor(_st, base: base, hover: _hover, openTable: _open);
   }
@@ -335,6 +336,9 @@ class _ReplayPageState extends State<ReplayPage> {
     final ai = (App.settings.value?.aiName ?? '').isEmpty ? 'AI' : App.settings.value!.aiName;
     final decor = _decor();
     final risk = _hover == null ? null : decor.risks[_hover];
+    final shout = calloutText(ev);
+    // the call / riichi / win of this step plays its effect when stepped onto going forward
+    final callout = shout == null || !_animate ? null : Callout((ev['actor'] as num).toInt(), shout, _index);
     return Listener(
       onPointerDown: (e) {
         _focus.requestFocus();
@@ -347,7 +351,9 @@ class _ReplayPageState extends State<ReplayPage> {
         _lastWheel = now;
         _step(e.scrollDelta.dy > 0 ? 1 : -1);
       },
-      child: Stack(children: [
+      child: LayoutBuilder(builder: (context, box) {
+        final hud = FrontHud(box.biggest);
+        return Stack(children: [
         Positioned.fill(
           child: TableView(
             state: _st,
@@ -360,13 +366,18 @@ class _ReplayPageState extends State<ReplayPage> {
             onHover: (id) => setState(() => _hover = id),
           ),
         ),
+        if (_st.started) ...hud.seats(_st),
+        hud.topLeft([
+          if (_st.started) DoraPanel(st: _st),
+          if (showResult) _ResultPanel(st: _st),
+          if (t == 'end_game') _EndPanel(st: _st, length: '${events.first['length'] ?? 'hanchan'}'),
+        ]),
         if (risk != null) Positioned(left: 0, right: 0, bottom: 6, child: Center(child: _RiskChip(riskTip(risk)))),
-        if (_review != null && _hints)
-          Positioned(right: 18, bottom: 24, child: _HintPanel(dec: _decisions[_index], title: '$ai 推荐', qView: _qView)),
-        if (showResult) Positioned(left: 24, top: 24, child: _ResultPanel(st: _st)),
-        if (t == 'end_game') Positioned(left: 24, top: 24, child: _EndPanel(st: _st, length: '${events.first['length'] ?? 'hanchan'}')),
+        if (_review != null && _hints) hud.hint(_HintPanel(dec: _decisions[_index], title: '$ai 推荐', qView: _qView)),
+        if (callout != null) hud.fx(_st, callout),
         if (_error != null) Positioned(left: 24, bottom: 24, child: ErrorBox(_error!)),
-      ]),
+      ]);
+      }),
     );
   }
 

@@ -78,7 +78,7 @@ def test_undo_restores_the_old_install(install):
 
 
 def test_updater_end_to_end(tmp_path):
-    """As the launcher runs it: wait for a (finished) process, install, start the relaunch command."""
+    """As scripts/handoff.py runs it: wait for a (finished) process, install, start the relaunch command."""
     old, new = tmp_path / "app", tmp_path / "update" / "staged" / "Hibari"
     write(old, OLD)
     write(new, NEW)
@@ -111,3 +111,7 @@ def test_versions_compare_numerically():
 def test_current_version_reads_pyproject_in_a_checkout():
     assert update.current_version()[0].isdigit()
     assert update.mode() == "git"
+
+
+def test_restart_never_applies_in_a_checkout():
+    assert update.request_restart() == {"apply": False}

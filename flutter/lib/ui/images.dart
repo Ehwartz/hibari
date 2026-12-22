@@ -1,6 +1,6 @@
-// Picking and preparing images for upload (avatars, cloth, background), like the web
-// frontend's lib/image.ts: avatars are centre-cropped to a square, other images scaled
-// down. Everything is sent as PNG (dart:ui encodes PNG only; the backend takes it).
+// Picking and preparing images for upload (avatars, cloth, background): avatars are
+// centre-cropped to a square, other images scaled down. Everything is sent as PNG
+// (dart:ui encodes PNG only; the backend takes it).
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 

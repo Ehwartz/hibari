@@ -31,11 +31,11 @@ models.
 |---|---|---|
 | Backend / engine | Python 3.12, FastAPI, WebSocket | Mortal is Python + PyTorch + a Python extension (`libriichi`); in-process calls are simplest |
 | Scoring (yaku/fu/han/points) | [`mahjong`](https://pypi.org/project/mahjong/) | Mature, avoids re-implementing scoring |
-| Frontend | React + TypeScript + Vite, Tailwind CSS | Large ecosystem; table is custom-drawn anyway |
+| Frontend | Flutter desktop app (Dart, `flutter/`); the table is one `CustomPainter` | Native window on all three OS, no browser; smooth custom drawing (§6b) |
 | Tile art | [FluffyStuff/riichi-mahjong-tiles](https://github.com/FluffyStuff/riichi-mahjong-tiles) (SVG, public domain) | Free, clean |
 | Storage | A folder of game logs (`.json.gz`, mjai format) + JSON files; no database (§7) | Single-user, zero config; mjai logs are directly consumable by Mortal and libriichi `Stat` |
 | Env / deps | `uv` | Pins Python 3.12 and the CPU PyTorch index |
-| Packaging | Portable folder with a bundled CPython, UI in Chrome / Edge `--app` mode (§10b) | No installer, no external services |
+| Packaging | Portable folder: the Flutter app + a bundled CPython for the backend (§10b) | No installer, no external services |
 
 Why not C++: the heavy parts (NN inference in PyTorch, game-state encoding
 in Rust `libriichi`) are already native. Engine logic in Python costs
@@ -56,8 +56,8 @@ hibari/
 │   ├── server/               # FastAPI app, WebSocket sessions
 │   ├── storage/              # settings, log folder, stats, drill results
 │   └── analysis/             # Mortal review, stats
-├── frontend/                 # React app (table, replay, review, stats, settings)
-├── scripts/                  # launcher, release build, updater, dev scripts (smoke tests, self-play)
+├── flutter/                  # desktop app (table, play, replay, review, drills, stats, settings)
+├── scripts/                  # release build, update hand-off and updater, dev scripts (smoke tests, self-play)
 ├── tests/                    # pytest
 ├── train_mortal/             # training new Mortal models (§10c)
 └── data/                     # runtime: settings, logs, assets (gitignored)
@@ -260,7 +260,7 @@ class Agent(Protocol):
   the event loop is not blocked.
 - `SimpleAgent` (`backend/agents/simple_agent.py`): fast rule-based agent
   for engine fuzzing, no neural net.
-- `HumanAgent`: pushes the (masked) event + legal actions to the browser over
+- `HumanAgent`: pushes the (masked) event + legal actions to the app over
   WebSocket and awaits the reply.
 - Server (`backend/server/`, M2):
   - `POST /api/games` `{length, seed?, player_name?, hints?}` → `{game_id, seed}`
@@ -280,13 +280,13 @@ class Agent(Protocol):
   `replay: true`, except the still-pending decision. The full log is saved
   to `data/games/{id}.json.gz` at the end. Sessions live in memory only, so
   a server restart loses running games.
-- Client pacing: the browser queues messages and plays them back with
+- Client pacing: the app queues messages and plays them back with
   per-event delays (discard animation, opponent draws, calls). It stops at
   decisions and at round results until the player acts, and skips delays
   for `replay` messages. After an accepted riichi, a forced tsumogiri is
   played automatically. Right click passes on a call, or tsumogiris on your
   own turn (which also skips riichi). It does nothing when a win is offered.
-- Auto settings (left panel, persisted in localStorage, like Mahjong Soul):
+- Auto settings (left panel, kept in `data/ui.json`, like Mahjong Soul):
   自动理牌 (on by default; when off, kept tiles go to the right end and the
   hand can be rearranged by drag & drop; the drawn tile joins after the next
   discard; the order lives in the client's table state), 自动和牌,
@@ -294,8 +294,8 @@ class Agent(Protocol):
   is offered). A single legal discard, e.g. after riichi, is always played
   automatically. The client keeps hands in arrangement order; sorting is a
   display choice (`arrange`).
-- Calls, riichi and wins show a big callout (吃 碰 杠 立直 荣 自摸) on the
-  actor's side, with longer pauses (calls 1.1 s, riichi 1 s, win 1.4 s
+- Calls, riichi and wins show a banner (吃 碰 杠 立直 荣 自摸, with the
+  player's name) sweeping in on the actor's side, with longer pauses (calls 1.1 s, riichi 1 s, win 1.4 s
   before the result), so there is time to react.
 - The drawn-tile slot always takes space, so a hand doesn't shift on draw
   or discard; only calls change its layout.
@@ -315,22 +315,19 @@ Silicon macOS. Mortal's prebuilt Linux libriichi needs glibc 2.39+
 rebuilt from Mortal's Rust sources. CI found this on ubuntu-22.04. `uv.lock` already resolves torch for all three (the CPU
 index on Windows / Linux, PyPI on macOS).
 
-- `scripts/launch.py` picks a Chromium browser per OS:
-  - Windows: App Paths registry, then the install folders.
-  - macOS: `/Applications` or `~/Applications` (Chrome, Edge, Chromium).
-  - Linux: commands on `PATH` (google-chrome, microsoft-edge, chromium).
-
-  Without one, it opens the default browser and runs until stopped.
-  Messages go to `MessageBoxW`, `osascript` or `zenity`, and also to
-  stderr. On non-Windows the version comes from `--version`. The macOS
-  browser outlives its last window, so Hibari stops on Cmd+Q.
-- Entry points are `start.cmd` / `dev.cmd` (Windows), `start.sh` /
-  `dev.sh` (Linux and macOS), and `start.command` (macOS Finder,
-  delegates to `start.sh`). `.gitattributes` keeps the shell scripts LF and
-  the batch files CRLF. The shell scripts are committed executable.
-- `tests/test_launch.py` simulates the macOS and Linux browser lookup.
-  CI runs the whole suite and a packaged smoke test on real Linux and
-  macOS runners.
+- The app is a Flutter desktop build per OS (`flutter build windows|linux|macos`). It starts
+  the backend itself (`flutter/lib/app/backend.dart`): the bundled `runtime/python` or the
+  checkout's `.venv`, on a free local port, with `HIBARI_PARENT_PID` so the backend also exits
+  when the app is killed (`backend/server/parent.py`). Linux needs GTK 3, and GStreamer for
+  sound (audioplayers); macOS builds a non-sandboxed `Hibari.app` (it starts Python and listens
+  on localhost).
+- Entry points in a checkout are `start.cmd` / `dev.cmd` (Windows) and `start.sh` / `dev.sh`
+  (Linux and macOS). `start.*` builds the app the first time and starts it; `dev.*` runs it in
+  debug mode (`dev.sh` also runs the backend with auto-reload and attaches the app with
+  `--backend`). `.gitattributes` keeps the shell scripts LF and the batch files CRLF. The shell
+  scripts are committed executable.
+- CI runs the whole suite, `flutter analyze` / `flutter test`, and a packaged smoke test on
+  real Linux and macOS runners.
 
 ### Preset avatars
 
@@ -339,8 +336,8 @@ Image files in the bot folder's `*avatars` subfolders (for example
 `storage.avatar_presets`. Settings carry their URLs as `avatar_presets`,
 and `GET /api/avatar-presets/<dir>/<file>` serves only listed files.
 
-- AI-A/B/C without an uploaded avatar show presets 1–3 (`avatarUrl` in
-  `appearance.ts`).
+- AI-A/B/C without an uploaded avatar show presets 1–3 (`App.avatarUrl` in
+  `flutter/lib/app/app_state.dart`).
 - Every avatar picker shows the presets as thumbnails. Picking one fetches
   it and uploads it like a chosen file (square crop).
 - The presets are third-party artwork. Like the weights, they are
@@ -351,65 +348,63 @@ and `GET /api/avatar-presets/<dir>/<file>` serves only listed files.
 
 The logo is a teal skylark (雲雀) gliding over a light-blue cloud on a
 mahjong tile; the one-bamboo tile traditionally shows a bird.
-`frontend/public/logo/` holds the full design (`hibari.svg`) and a
+`flutter/assets/logo/` holds the full design (`hibari.svg`) and a
 simplified one for 32 px and below (`hibari-small.svg`: no cloud, eye or
 wing line, bigger bird), each also on a square canvas (`*-square.svg`).
-The favicon (also the Chrome app-window icon) is `hibari-small-square.svg`,
-and the sidebar shows `hibari-small.svg` next to 雲雀 Hibari.
+The sidebar shows `hibari-small.svg` next to 雲雀 Hibari.
 
-`scripts/make_icons.py` renders PNGs from the SVGs in headless Chrome. Each
-size is drawn from the vector source, with the simplified design up to
-32 px. It writes `scripts/release/icons/`:
+`scripts/make_icons.py` renders PNGs from the SVGs with a headless Chromium
+browser (a developer tool only; the app needs no browser). Each size is
+drawn from the vector source, with the simplified design up to 32 px. It
+writes `scripts/release/icons/` and the Flutter project's icons:
 
-- `hibari.ico` (PNG entries 16–256), compiled into `Hibari.exe` with
-  `csc /win32icon`;
-- `hibari.icns` (PNG entries 16–1024), used as the `CFBundleIconFile` of
-  `Hibari.app`;
+- `hibari.ico` (PNG entries 16–256): the Flutter Windows app icon
+  (`flutter/windows/runner/resources/app_icon.ico`), and compiled into the
+  `Hibari.exe` starter with `csc /win32icon`;
+- the macOS `AppIcon.appiconset` PNGs (16–1024) and `hibari.icns`;
 - `hibari-256.png`, shipped as `hibari.png` in the Linux package.
 
 These outputs are committed, so CI needs no rendering step.
 
 ### Same-tile highlight and 进张分析
 
-- **同牌高亮**: `Hand` reports the tile under the mouse. Every `Tile`
-  carries `data-tile`, and the hand listens with one delegated `mouseover`.
-  `Table` then marks the same kind (red fives included) in all rivers and
-  melds with a blue tint (`Tile mark`), distinct from the gold hint
-  highlight. The mark also covers the tile's edge, which is drawn as a box
-  shadow below the face. The setting (`localStorage` `samehl`, on by
-  default) is shared by the game page and the replay viewer (see 辅助 menu below).
-  Replay analyses `masked[index]`, your own view at that step. The replay header
-  has two fixed rows. The first holds the step controls and the kyoku
-  select, with the review info and display toggles at the right; it wraps
-  only below about 1300 px. The second is a full-width progress slider
-  followed by the step count and the description of the step.
-  `ScaledStage` gets the header's measured height (ResizeObserver) and
-  refits when that height changes, not only on window resize.
+These aids were built in the web version first and ported to the Flutter app
+with the same behaviour. The analysis is in `flutter/lib/table/aids.dart`
+(waits, furiten, deal-in risk, ron waits, ukeire), the switches in
+`flutter/lib/app/prefs.dart` (`data/ui.json`), the menus and windows in
+`flutter/lib/pages/table_ui.dart`, and the marks are drawn by the table
+painter (`flutter/lib/table/table_view.dart`).
+
+- **同牌高亮**: the table reports the tile under the mouse, and every tile of
+  the same kind (red fives included) in the rivers and melds gets a tint,
+  distinct from the gold hint highlight. On by default, shared by the game
+  page and the replay viewer (see 辅助 menu below). Replay analyses your own
+  view at that step.
 - **进张分析**: `POST /api/ukeire {hand, visible}` (`backend/analysis/ukeire.py`)
   works with the `mahjong` library's shanten (chiitoitsu and kokushi from
   13 tiles). With 3n+2 tiles it returns one option per discard kind; with
   3n+1 tiles, the hand itself. Each option lists the draws that lower the
   shanten, with 4 minus the visible copies left. `visible` is counted on the
   client (`visibleCounts`): rivers without the called tiles, every meld (a
-  kan counts all four) and the dora indicators. `UkeirePanel` is a
+  kan counts all four) and the dora indicators. `UkeireDialog` is a
   centered, scrollable window sorted by shanten and then total acceptance.
   It recomputes whenever your hand or the visible tiles change, and closes
   with Esc or a click outside.
-- **辅助 menu** (`AidMenu`, `lib/aids.ts`): 同牌高亮, 听牌提示, 振听提示 and 铳率.
-  These are one set of settings in `localStorage` (`samehl`, `waits`,
-  `furiten`, `danger`), shared by the game page and the replay viewer. Each
+- **辅助 menu** (`AidMenu`): 同牌高亮, 听牌提示, 振听提示 and 铳率.
+  These are one set of switches in `data/ui.json`, shared by the game page
+  and the replay viewer. Each
   header has 「AI 提示」, the 辅助 button (with the count of switches on) and
-  进张分析. The replay adds its own 铳牌 (`localStorage` `dealin`), 别家听牌
-  (`otherwaits`), 明牌 and 摸切明暗 below a divider in the same menu.
-- **Marks on a tile** are drawn inside `Tile`, so they lift with it on
-  mouse-over and cover the face plus the edge (the box-shadow thickness):
+  进张分析. The replay adds its own 铳牌, 别家听牌, 明牌 and 摸切明暗 below a
+  divider in the same menu.
+- **Marks on a tile** are drawn with the tile, so they lift with it on
+  mouse-over and cover the face plus the edge:
   - `mark`: same-tile highlight, blue tint;
   - `deal`: 铳牌, red tint;
   - `wait`: 听牌提示, green edge;
   - `highlight`: AI hint, gold.
   Each colour has one meaning: gold is the AI, blue the same tile, green
   tenpai, red deal-in, white you.
-- **听牌提示 / 振听** (`lib/waits.ts`): `useWaits` asks `/api/ukeire` for your
+- **听牌提示 / 振听** (`ownWaits`): it asks `/api/ukeire` for your
   concealed hand with nothing counted as visible. This way a wait stays a
   wait even when all copies are out, which furiten needs. `left` is counted
   on the client.
@@ -425,12 +420,12 @@ These outputs are committed, so CI needs no rendering step.
     - a wait let pass since your riichi (立直后).
   - The newest discard is not counted while it can still be ronned
     (`turn === null` until the next draw).
-  - While waiting, `Table` (`ownWaits`) shows a box above the left end of
+  - While waiting, the table shows a box above the left end of
     your hand, with 「听」 and the wait tiles with the copies left. It turns red
     with 「振听」 when furiten. Without 听牌提示, only a red 振听 badge is
     shown. The box is anchored to the hand's left end, so melds and draws don't
     move it.
-- **铳牌 and 别家听牌** (replay, `lib/dealin.ts` `useRonWaits`,
+- **铳牌 and 别家听牌** (replay, `ronInfo`,
   `backend/analysis/ron_waits.py`): they work on the open table, since they
   need every hand.
   - 别家听牌: each waiting AI gets a 「听」 button (「振听」 in red) hanging below
@@ -445,10 +440,10 @@ These outputs are committed, so CI needs no rendering step.
   - A seat is a threat when it is not furiten (`isFuriten` on all its waits).
   - Tiles of its `ron` kinds in any other hand get the red tint: yours always,
     the others' when 明牌 is on.
-- **Review summary** (`ReviewDrawer`, `ReviewTicks`):
+- **Review summary** (`flutter/lib/pages/review_drawer.dart`, marks on the progress bar):
   - **Starting a review**: the game's end screen no longer reviews by itself.
     Its 「AI 复盘」 button (active once the log is `saved`) opens
-    `#/replay/<id>?autoreview`. The replay then runs the review unless one
+    `/replay/<id>?autoreview`. The replay then runs the review unless one
     exists, and opens the summary.
   - **Progress**: `review_game` takes a `progress(done, total)` callback. The
     server keeps it per game, and the replay polls
@@ -464,7 +459,7 @@ These outputs are committed, so CI needs no rendering step.
     - Wheel and right click inside the drawer don't step the replay.
   - **Progress bar**: marks every difference (red: bad move, amber: other); a
     mark jumps there.
-- **点差** (`lib/points.ts`, `GapPanel` in `Table`): while the mouse is on the
+- **点差** (`flutter/lib/table/points.dart`, `GapPanel` in `table_widget.dart`): while the mouse is on the
   centre panel, the other players' scores turn into the gap to yours (red:
   ahead of you, green: behind you). A window below lists, for each player
   ahead of you, the smallest hand that overtakes them in three ways:
@@ -476,57 +471,38 @@ These outputs are committed, so CI needs no rendering step.
   engine ranks. Hands are listed up to 4 han by fu (no kiriage mangan), then
   the limit hands. On equal points, the lower fu is shown, with 25 fu last.
   If even a yakuman is not enough, it says 役满也不够.
-- Quitting a game arms a 3 s fallback redirect home in case the server's
-  answer is lost. It is cleared when the answer arrives or the page
-  unmounts, and it only redirects while the game page is still shown.
-  Before this fix, opening a replay right after quitting could be yanked
-  back home.
-
 ### Sound
 
-`frontend/src/lib/sound.ts` handles two kinds of sound:
+`flutter/lib/app/sound.dart` handles two kinds of sound, played through a pool
+of `audioplayers` players so they can overlap:
 
 - **Tile clacks** (discard, plus a soft one per dealt group) are synthesized
-  with Web Audio. "BD2", chosen by ear from a comparison of variants, is a
-  crisp band-passed click (about 3.8 kHz), a softer second click 20 ms later
-  as the tile settles, and a short resin "ding" (2.65 and 3.95 kHz sines,
-  30–40 ms). They use no files and need no license.
-- **Call, riichi and win voices** are WAV files in
-  `frontend/src/assets/voice/<player>/{chi,pon,kan,riichi,ron,tsumo}.wav`,
-  where `<player>` is human or ai1–3, plus `credits.json`. `sound.ts` loads
-  them with `import.meta.glob(..., { query: '?inline' })`: each clip
-  becomes a small lazy JS chunk holding a `data:audio/wav` URL, which is
-  decoded locally. The browser never requests a `.wav`, because download
-  managers such as IDM intercept audio requests: the page gets an empty
-  204 and the user gets a download prompt per clip (found on the
-  development machine). Each player has a different VOICEVOX character, all
-  from the 東北ずん子 project so that one set of terms applies. That
-  license asks for the "VOICEVOX:<character>" credit, which is shown on
-  the settings page and also in the README and `使用说明.txt`. The clips are
-  not covered by the AGPL. `scripts/make_voices.py` regenerates them from a
-  local VOICEVOX engine and normalizes their peaks; the generated levels
-  differed up to 6×.
+  at start into a few WAV variants in the temp folder. "BD2", chosen by ear
+  from a comparison of variants in the web version, is a crisp band-passed
+  click (about 3.8 kHz), a softer second click 20 ms later as the tile
+  settles, and a short resin "ding" (2.65 and 3.95 kHz sines, 30–40 ms).
+  They use no files and need no license.
+- **Call, riichi and win voices** are WAV files bundled with the app in
+  `flutter/assets/voice/<player>/{chi,pon,kan,riichi,ron,tsumo}.wav`,
+  where `<player>` is human or ai1–3, plus `credits.json`. Each player has a
+  different VOICEVOX character, all from the 東北ずん子 project so that one
+  set of terms applies. That license asks for the "VOICEVOX:<character>"
+  credit, which is shown on the settings page and also in the README and
+  `使用说明.txt`. The clips are not covered by the AGPL.
+  `scripts/make_voices.py` regenerates them from a local VOICEVOX engine and
+  normalizes their peaks; the generated levels differed up to 6×.
 
-Play's event loop plays them for live events, not for replayed history,
-and decodes the clips at `start_game`. ReplayViewer plays them when
-stepping forward by one event, but not on jumps or when going back. Volumes come from settings
-`sound_tiles` and `sound_voice` (0–1, where 0 turns them off). The audio
-context is resumed on the first pointer or key event because of the
-browsers' autoplay rules.
-
-### Caching of the built UI
-
-`FrontendFiles` (in `app.py`) serves `index.html` with
-`Cache-Control: no-cache` and the hashed `assets/*` with `immutable`.
-Without this, Chrome's heuristic cache kept the old `index.html`, and with
-it the old bundle, for up to about an hour after an update. Starlette hands
-`get_response` an OS path, so on Windows the separator is normalized.
+The game page plays them for live events, not for replayed history. The
+replay plays them when stepping forward by one event, but not on jumps or
+when going back. Volumes come from settings `sound_tiles` and `sound_voice`
+(0–1, where 0 turns them off); releasing a volume slider in 设置 plays a
+preview.
 
 ### Kyoku intro and leaving a game
 
 - A live (not replayed) `start_kyoku` shows a "东1局 / 0 本场 · 供托 · 亲家"
-  banner for 1.3 s. It is followed by a deal animation: Table's `deal`
-  prop passes per-tile `animation-delay`s to `Hand`. Dealing is 4 tiles
+  banner for 1.3 s. It is followed by a deal animation (per-tile delays in
+  the table widget). Dealing is 4 tiles
   per player three times, dealer first, then 1 each, which makes 16 steps
   at 85 ms. Playback pauses for the whole intro, about 2.7 s.
 - The game loop starts when the first client attaches
@@ -542,8 +518,8 @@ it the old bundle, for up to about an hour after an update. Starlette hands
 
 ### Server → client contract (M2)
 
-The browser rebuilds the table itself from **masked mjai events**
-(`frontend/src/lib/table.ts`: `applyEvent`), so the server only streams
+The app rebuilds the table itself from **masked mjai events**
+(`flutter/lib/table/state.dart`), so the server only streams
 events. When the human may act, the event comes with a list of **concrete
 legal actions** (`backend/engine/actions.py: legal_actions`): every discard
 tile, each chi / pon / kan variant (red five or not), reach, hora, kyuushu,
@@ -554,118 +530,47 @@ Optional `hint`: Mortal's top-3 for the same decision
 
 ## 6b. Frontend
 
-React 19 + TypeScript + Vite 8 + Tailwind 4 in `frontend/`.
+A Flutter desktop app in `flutter/` (see `flutter/README.md` for the file map,
+the command line options and how to run it). It replaced the React web app
+and its Chrome `--app` launcher in December 2026 (§10).
 
-| Path | Role |
-|---|---|
-| `src/lib/tiles.ts` | Tile parsing, sorting, SVG paths, Chinese names |
-| `src/lib/mjai.ts` | Event / action / hint types, `maskEvent` |
-| `src/lib/table.ts` | `applyEvent` reducer → `TableState` (hands, drawn tile, melds, rivers, riichi, results) |
-| `src/lib/labels.ts` | Yaku / draw names (zh), hand limit names |
-| `src/components/Table.tsx` | 1280×880 stage, scaled to fit. Each seat's river / hand / melds is a group rotated around the table centre; centre panel, dora panel |
-| `src/components/TableParts.tsx` | River, melds (Tenhou layout: called tile sideways by source, kakan stacked, ankan ends face-down), hands |
-| `src/components/Overlays.tsx` | Action bar (with option picker), Mortal hint panel, round result, final standings |
-| `src/pages/Preview.tsx` | Backend-free preview: steps through `src/mock/game.json` |
-
-- Tsumogiri vs tedashi: during play the difference is shown **on the
-  discard action**, not on the river tile. For ~0.5 s the actor's hand is
-  drawn as it was before the discard, with the leaving tile's slot empty,
-  and the tile flies from that slot to its place in the river (no text
-  label). Tsumogiri uses the separate drawn tile;
-  tedashi uses the tile's position in the hand, or a stable pseudo-random
-  slot for hidden hands, since the real slot is not in the event stream.
-  In review the 摸切明暗 toggle darkens tsumogiri tiles in the rivers. Called
-  tiles stay in the river, translucent, and are shaded the same way.
-- Tiles: [FluffyStuff/riichi-mahjong-tiles](https://github.com/FluffyStuff/riichi-mahjong-tiles)
-  SVG faces (CC0) in `public/tiles/`, drawn over a CSS tile body. Haku gets a
-  drawn frame (blank in this set).
-- Materials (all CSS, no image files; colours are the `--tile-*` and `--rim-*`
-  variables in `index.css`):
-  - A tile face has a slight vertical gradient and a bevel (inset highlight
-    on top, shade at the bottom). The edge below it is an ivory band over the
-    coloured back layer, like a real two-layer tile, plus a contact shadow.
-  - Tile backs have a gradient, an inner frame and the logo's skylark
-    (`.tile-bird`, a CSS mask) from 20 px wide up.
-  - The cloth gets a generated noise grain (`.felt::before`, an SVG
-    `feTurbulence` data URI) and soft light from above. The game table
-    (`.table-rim`) has a wooden rim: a gradient ring cut out with a mask.
-  - The centre panel is a recessed console. The turn is a lit strip along
-    that side. Riichi, honba and deposits are drawn as point sticks (1000:
-    one red dot; 100: two groups of four dots).
-  - Checked with headless Chrome screenshots of `/?frame=N#/preview`,
-    before and after.
-- Type and shared styles (`index.css`):
-  - Latin letters and digits use Inter (`@fontsource-variable/inter`,
-    bundled, OFL; only the subsets in use are loaded). Chinese falls back
-    to the system UI font: a bundled CJK font would add 10+ MB.
-  - `num` (tabular figures in the UI font) is for scores, rates and counts.
-    `font-mono` is kept only for paths, game ids and the version.
-  - `btn-primary` is the main action's look everywhere (gradient, top
-    highlight, glow); the caller sets shape and size.
-  - `Card` (Shell) is a raised surface: a faint top-lit gradient, a
-    hairline border and a soft shadow. The sidebar has lucide icons and a
-    lit bar on the current page; replay and drill headers use icons
-    instead of ⏮ ◀ ▶ characters.
-  - Global: thin dark scrollbars, an emerald focus ring and selection.
-- Pages:
-  - **主页**: a hero on the table cloth (greeting, 开始半庄 as the one
-    primary button, 东风战 beside it, a few tilted tiles with the
-    one-bamboo bird), four headline tiles with icons, 近期顺位 (rank badges
-    of the last 20 games you played yourself, each linking to its replay)
-    and the recent games with a 代打 tag and the review agreement.
-  - `Shell` draws no heading when the title is empty (the hero has its own).
-  - `Card` adds its default padding only when the caller sets none: next to
-    `p-5`, a `p-0` lost (CSS order decides, not class order).
-  - `EmptyState` (logo, title, what will be here, a link onward) for no
-    games on 主页, 牌谱 and 数据. Row actions in lists are neutral buttons
-    with icons; `btn-primary` stays for the page's main action.
-  - Screenshots with data come from a backend run with `HIBARI_DATA` in a
-    temporary folder (batch AI games, then reviewed), never from `data/`.
-- Motion (skipped when the system asks for reduced motion, `lib/motion.ts`):
-  - **Discard flight** (`Table`): the river copy is drawn at once, marked
-    `data-newest`, and animated from the invisible hand slot
-    (`data-leaving`) with the Web Animations API, 300 ms with a small
-    settle. The offset is measured on screen and turned into the river's
-    frame: divide by the stage scale, undo the seat's rotation. The
-    discard effect is derived in render from `discardFx.key`, so the first
-    frame already has it.
-  - **Hand rearranging** (`Hand`, FLIP): each tile has an id (kind + copy
-    number), so React keeps its element. After every render, tiles whose
-    layout x changed slide from the old place. Layout x is `offsetLeft`
-    summed up to the hand's root (which is `relative`), so the stage scale,
-    hover lifts and running animations don't change it. One `offsetLeft`
-    is not enough: while the drawn slot slides in, its transform makes it
-    the tile's offsetParent (x = 0), and the next render after the
-    animation then slid the drawn tile in from the hand's left end (found
-    2026-12-12, hovering the drawn tile). A move longer than 1.5 tiles (the drawn
-    tile going to its place) arcs up over the others. Not used for hidden
-    hands, the deal or manual arrangement.
-  - **Draw** (`Hand`): when the drawn slot was empty at the last render
-    and now holds a tile, the slot slides in from the table's centre (local
-    −y in every seat's frame), for hidden hands too. That tile is left out
-    of the FLIP slides: its id can match a tile that was elsewhere a moment
-    ago (you just discarded the same kind).
-  - **Calls** (`Melds`): when there is exactly one more set than at the
-    last render, it slides in from the hand's side and its called tile
-    pops; when a pon became a kakan, the added tile drops onto it. A jump in
-    the replay (several changes) and the result screen (first render) don't
-    animate.
-  - **Result screen**: the dialog fades in; the name, each hand tile, the
-    winning tile, dora, each yaku and the total follow on one time line
-    (`.reveal` / `.rise` / `.pop` with a `--d` delay), the points count up,
-    then the four score boxes. A double ron's second win follows the first.
-  - Checked with `Animation.setPlaybackRate` (1/30) over the DevTools
-    protocol and screenshots during the motion. Timers (`setTimeout`,
-    the count-up) run in real time there, so only CSS / WAAPI motion is
-    slowed.
-- Mock data: `uv run python -m scripts.export_mock --seed 12 --length hanchan`
-  exports a Mortal ×4 game with seat-0 legal actions and hints. It also
-  asserts that every Mortal decision is in `legal_actions`, which makes it a
-  regression check for the action enumerator.
-- Browser support: Tailwind 4 needs a modern engine (cascade layers etc.).
-  Current Chrome and Edge work. The first development machine had only
-  Edge 98 and no WebView2, which is why the app opens in a Chromium
-  `--app` window instead of pywebview (M6).
+- **Table**: `lib/table/`. `state.dart` rebuilds the state from events, and
+  every tile has a fixed id. `layout.dart` gives each tile its place,
+  `table_view.dart` draws everything in one `CustomPainter` (cloth, rim,
+  console, tiles, marks), and `table_widget.dart` animates the
+  sprites between states (discard flights, hand rearranging, draws, calls,
+  the deal), handles hover, clicks and drag reordering, and shows 点差.
+  Tile faces are the FluffyStuff SVGs (CC0) in `assets/tiles/`, rasterised
+  once at start.
+- **Game screen layout** (game and replay; `play_hud.dart`, `FrontHud`):
+  the cloth spans the window. Your hand (1.85× the others' tiles) and your
+  melds (1.35×) form a front row along the cloth's near edge, bottoms in
+  line, melds at the right; the cloth runs further toward you to make room,
+  with a strip below the hand for the AI's numbers and 铳率 bars. The hand
+  starts at a fixed point, so drawing or tsumogiri moves nothing else. Each
+  other player's hand and melds form one row centred on their side (as in
+  0.3.0); the side players' rows sit a little toward you, which keeps the
+  top corners free. A card per player (framed avatar, name below; 庄 / 立直
+  tags, gold on their turn) sits beside each hand; the dora indicators
+  and the auto switches are top left, the AI panel on the right, and the
+  call buttons above the right half of your hand.
+- **Pages**: `lib/pages/` (主页, 对局 and the game page, 牌谱 and the replay,
+  练习: 何切 / 听牌 / 点数, 数据, 设置, 用户), in a sidebar shell
+  (`lib/ui/shell.dart`). Routes are paths such as `/replay/<id>?frame=<n>`,
+  `/drill/run?f=&n=`; `--page` opens one at start.
+- **Backend**: `lib/app/backend.dart` finds the app folder, the data folder
+  and Python, and starts, attaches to (`--backend <url>`) or stops the
+  backend; `lib/app/api.dart` is the `/api` client.
+- **Tsumogiri vs tedashi**: during play the difference is shown **on the
+  discard action**, not on the river tile: tsumogiri flies from the drawn
+  tile, tedashi from its slot in the hand (a stable pseudo-random slot for
+  hidden hands, since the real slot is not in the event stream). In review
+  the 摸切明暗 toggle darkens tsumogiri tiles in the rivers. Called tiles stay
+  in the river, translucent, and are shaded the same way.
+- **Checks**: `--shot <png>` saves a screenshot of the window (dialogs
+  included) and exits, which is how UI changes are checked. Screenshots with
+  data come from a backend run with `HIBARI_DATA` in a temporary folder,
+  never from `data/`.
 
 ## 7. Storage
 
@@ -684,11 +589,10 @@ source of truth**.
 - Assets: avatars (you + Mortal-A/B/C), custom table cloth and background in
   `data/assets/` (`avatars/{player,ai1,ai2,ai3}.png`, `felt.*`,
   `background.*`). `PUT /api/assets/{name}` takes a raw image body (png /
-  jpeg / webp, ≤ 8 MB). The browser has already center-cropped avatars to
+  jpeg / webp, ≤ 8 MB). The app has already center-cropped avatars to
   1:1 at 256 px and scaled other images to ≤ 1920 px. Versions are kept in
   `settings.assets` for cache busting. `settings.felt` / `background` are a
-  preset key or `custom`. Presets and CSS variables are in
-  `frontend/src/lib/appearance.ts`.
+  preset key or `custom`. The presets are in `flutter/lib/app/theme.dart`.
 - API: `GET/PUT /api/settings`, `GET /api/logs`, `GET /api/logs/{id}`
   (events), `DELETE /api/logs/{id}`, `POST /api/stats {game_ids?}`,
   `GET /api/drills`, `POST /api/drills/answer`, `DELETE /api/drills/results`.
@@ -730,7 +634,7 @@ and `GET /api/logs/{id}/review`.
 
 ### Deal-in risk (铳率)
 
-`frontend/src/lib/danger.ts`, client-side. It uses public information only
+`computeDanger` in `flutter/lib/table/aids.dart`, client-side. It uses public information only
 (rivers incl. called tiles, melds, riichi, dora indicators) plus your own
 hand, so it is the same during play and in review.
 
@@ -751,7 +655,7 @@ hand, so it is the same during play and in review.
   popover below it. On by default in replay; a 铳率 toggle in play (off by
   default). The Mortal hint panel sits right-lower, above the action bar.
 - Replay input: left click = next step, wheel = step, right click =
-  previous step (the browser menu is suppressed).
+  previous step.
 - Known limits: a heuristic. No dora / yaku weighting, no per-turn
   calibration, no read of the opponent's hand shape. A better model could
   be Monte-Carlo over unseen tiles, or a learned danger head.
@@ -789,17 +693,16 @@ hand, so it is the same during play and in review.
   with attempts / correct / streak / last. Two right answers in a row
   count as mastered and drop the item out of 错题. `DELETE
   /api/drills/results` resets them.
-- UI (`pages/Drill.tsx`): 练习 in the sidebar shows totals, filters
+- UI (`flutter/lib/pages/drill_page.dart`): 练习 in the sidebar shows totals, filters
   (全部 / 恶手 < 5% / 错题 / 未练习 / 有人立直), the question count, a
   「全部复盘」 button for unreviewed games, and the question list.
-  `#/drill/run?f=&n=` replays the log (masked to your seat) up to the
+  `/drill/run?f=&n=` replays the log (masked to your seat) up to the
   decision event and lets you click a tile, or a 立直 / 杠 / … button for
   non-tile labels. It then shows the grade, Mortal's probabilities on every
   tile, the top 3, what you played in the game, and a link to
-  `#/replay/<id>?frame=<index>` (Replay now also reads `?frame` after the
-  hash).
-- Practice tabs (练习 page header): 何切练习 `#/drill`, 听牌练习
-  `#/drill/wait`, 点数计算 `#/drill/score`.
+  `/replay/<id>?frame=<index>`.
+- Practice tabs (练习 page header): 何切练习 `/drill`, 听牌练习
+  `/drill/wait`, 点数计算 `/drill/score`.
 
 ### Generated quizzes (听牌 / 点数)
 
@@ -861,9 +764,23 @@ Planned features: see [TODO.md](TODO.md).
 | M4 | Mortal review | ✅ done 2026-10-28 (review + replay annotations + deal-in risk) |
 | M5 | Stats dashboard, training features | ✅ done 2026-10-28 (stats dashboard, 何切 drills, wait / score quizzes, review breakdown + trends, Q-gap view) |
 | M6 | Desktop packaging | ✅ done 2026-10-28 (portable zip: `scripts/build_release.py`) |
+| M7 | Flutter desktop app replaces the web UI and the Chrome launcher | ✅ done 2026-12-21 (in 5 phases; packages, CI and updates included) |
 
 ## 10. Decision log
 
+- 2026-12-22 — Game screen layout, chosen from previews: the 0.3.0 layout
+  (cards beside each hand, each player's hand and melds as one centred
+  row, dora indicators in a panel) on a cloth across the window, with a
+  Mahjong Soul–like front row for your own tiles. The call effect is a
+  sweeping banner, and the call buttons were made smaller and finer so they
+  don't cover the river.
+- 2026-12-21 — The UI is a Flutter desktop app (`flutter/`), replacing the
+  React web app and the Chrome `--app` launcher: a native window without a
+  browser, good-looking and fast. Replay prototypes were built in Godot
+  (3D) and Flutter (2D) and compared; Flutter was taken, building on its
+  prototype's table. The app starts the Python backend itself, so the
+  backend stays as it was. It was ported page by page in five phases, with
+  the web version kept until every feature was in the app.
 - 2026-10-27 — Python backend, React frontend, SQLite, pywebview + PyInstaller
   packaging. Own engine in Python instead of forking Mortal's Rust arena.
   Mortal runs in-process (not via `bot.py` subprocess).
@@ -896,7 +813,7 @@ Planned features: see [TODO.md](TODO.md).
   Tenhou 鳳凰卓 dan pt, rank only: hanchan +90/+45/0/−(15·dan+15), tonpuu
   +60/+30/0/−(10·dan+10), with `pt_dan` 1–10. The 4th-place values are from
   memory of Tenhou's table, not from an official page. pt is never stored;
-  `storage.game_point` / `lib/pt.ts` compute it from the final scores, so
+  `storage.game_point` / `flutter/lib/app/pt.dart` compute it from the final scores, so
   switching re-rates all logs. A Mahjong Soul preset was left out because
   its per-room rank pt could not be verified.
 - 2026-10-28 — Configurable AI: `settings.bot_dir` (default `mjbot_mortal`,
@@ -945,13 +862,20 @@ OS. Nothing is downloaded: it uses the tested `.venv`.
 
 | OS | Archive | Entry point |
 |---|---|---|
-| Windows | `Hibari-<v>-win64.zip` | `Hibari.exe` (`scripts/release/Hibari.cs`, compiled with the .NET Framework `csc.exe` that ships with Windows) |
-| Linux | `Hibari-<v>-linux-x86_64.tar.gz` (tarfile keeps modes and symlinks) | `start.sh` |
-| macOS | `Hibari-<v>-macos-arm64.zip` (`ditto`) | `Hibari/Hibari.app`; `Contents/MacOS/Hibari` is a shell script |
+| Windows | `Hibari-<v>-win64.zip` | `Hibari.exe` (`scripts/release/Hibari.cs`, compiled with the .NET Framework `csc.exe` that ships with Windows), which starts `ui/hibari.exe` |
+| Linux | `Hibari-<v>-linux-x86_64.tar.gz` (tarfile keeps modes and symlinks) | `start.sh`, which starts `ui/hibari` |
+| macOS | `Hibari-<v>-macos-arm64.zip` (`ditto`) | `Hibari/Hibari.app`, the Flutter app itself |
 
-On macOS the app folder is `Contents/Resources/app`, and
-`HIBARI_DATA=~/Library/Application Support/Hibari/data` keeps user data
-out of the bundle.
+- The Flutter build (`flutter build <os> --release --build-name=<v>`) goes
+  into `ui/` on Windows and Linux: it has a `data/` folder of its own next to
+  the exe, which must not mix with the user's `data/`. The small
+  `Hibari.exe` starter stays at the top, so shortcuts and the updater of
+  older versions keep working.
+- On macOS the Flutter `Hibari.app` is the bundle, and the app folder is
+  `Contents/Resources/app`. User data goes to
+  `~/Library/Application Support/Hibari/data` (the app chooses it when it
+  runs from a bundle), and the bundle is signed again ad hoc after the
+  backend is added.
 
 - `runtime/python/` is the standalone CPython that `.venv` is based on (from
   `pyvenv.cfg` `home`; on posix that is `…/bin`, so its parent), plus
@@ -963,26 +887,31 @@ out of the bundle.
   `backend/paths.py` defines `ROOT` and `DATA`: `ROOT/data`, or
   `$HIBARI_DATA`. A relative `log_dir` resolves against `DATA.parent`.
 - `data/` in the package is only a seed: the AI-A/B/C avatars from the
-  build machine. On macOS the launcher copies it to `HIBARI_DATA` on the
+  build machine. On macOS the app copies it to Application Support on the
   first run.
 - `mjbot_mortal/` has only the runtime files and this OS's py3.12
   libriichi. `mortal.pth` is included if present; `--no-weights` leaves it
   out, and `--allow-no-weights` builds even when it is missing (CI).
   `scripts/add_weights.py PACKAGE` adds the weights and the local AI
   avatars to any of the three archive kinds, from any OS, writing
-  `release/full/`. Without weights the launcher shows a warning, and the
-  quizzes still work.
+  `release/full/`. Without weights the AI features report the missing
+  file, and the quizzes still work.
 - `scripts/smoke_release.py PACKAGE` unpacks into a fresh folder whose path
   has spaces and CJK characters, and checks the following with only the
   bundled interpreter:
-  - `sys.path` stays inside the package, and the launcher imports and
-    finds a browser;
+  - the app and its tile art are there, `sys.path` stays inside the
+    package, and the update scripts import;
   - the server starts and plays a tonpuu over the WebSocket (rule-based
     bots, so no weights are needed), the log is written under the data
     folder, and a quiz works;
-  - with weights, an AI 代打 game and a review run too.
+  - with weights, an AI 代打 game and a review run too;
+  - on Windows and macOS (CI's Linux has no display), the app itself is
+    started: it must bring up the backend, which must stop when the app is
+    killed.
 - CI (`.github/workflows/ci.yml`) runs a matrix of windows-latest,
-  ubuntu-24.04 (glibc 2.39, for libriichi) and macos-15 (arm64; macos-14 was retired). Each job runs `uv sync`, `npm ci`, the
+  ubuntu-24.04 (glibc 2.39, for libriichi) and macos-15 (arm64; macos-14 was retired). Each job sets up Flutter (`subosito/flutter-action`, pinned version) and,
+  on Linux, the GTK / GStreamer build packages, then runs `uv sync`,
+  `flutter analyze` and `flutter test`, the
   tests (the ones that need weights are skipped; see `tests/weights.py`),
   the package build, and the smoke test, then uploads the package as an
   artifact. A `v*` tag publishes the three packages as a GitHub release.
@@ -995,8 +924,8 @@ out of the bundle.
 
 ### Updates (设置 → 更新)
 
-`backend/update.py`, `scripts/updater.py`, `components/UpdateCard.tsx`, and
-the restart loop in `scripts/launch.py`.
+`backend/update.py`, `scripts/handoff.py`, `scripts/updater.py`, and the
+app's `UpdateCard` and `Backend.restart` (`flutter/lib/app/backend.dart`).
 
 - **Version**: a package carries `VERSION`, written by `build_release`. A
   checkout reads `pyproject.toml`.
@@ -1009,30 +938,37 @@ the restart loop in `scripts/launch.py`.
     `DATA/update/staged`. A zip keeps its Unix modes and symlinks, for macOS
     and Linux. On Windows, the extended-length `\\?\` form is used, because
     the runtime's deepest package paths pass 260 characters.
-  - **Restart**: 重启并更新 writes `DATA/update/restart.json`. The launcher
-    started the backend with `HIBARI_LAUNCHER=1` and polls for that file every
-    0.5 s instead of blocking on the window. On a request it ends the window
-    and the backend, then hands over to the updater.
-  - **Updater**: it runs from a copy of the interpreter and its standard
-    library (`DATA/update/runner`), so no file of the app is in use. It waits
-    for the launcher to exit, then merges the new root into the installed one:
+  - **Restart**: 重启并更新 asks `POST /api/update/restart` whether a package
+    is staged (`apply`). The app then starts `python -m scripts.handoff <app pid>`
+    (detached) and quits, stopping the backend.
+  - **Hand-off**: `handoff.py` waits for the app to exit, copies the
+    interpreter and its standard library to `DATA/update/runner`, and starts
+    the updater from there, so no file of the app is in use.
+  - **Updater**: it waits for the hand-off to exit, then merges the new root
+    into the installed one:
     - `data` is skipped;
-    - `runtime`, `backend`, `scripts` and `frontend` are replaced as a whole;
+    - `runtime`, `backend`, `scripts` and `ui` (and an old `frontend`) are
+      replaced as a whole;
     - everything else is merged file by file, so `mortal.pth` and the preset
       avatars stay.
     Every move is journalled and undone on failure. Then it starts Hibari again
     (`Hibari.exe`, `open -n Hibari.app`, `start.sh`). On macOS the whole bundle
-    is the root.
-  - **Clean-up**: the next launch removes `runner` and marks the Chrome profile
-    as cleanly closed, since the window was killed.
+    is the root. Logs: `DATA/update/handoff.log` and `updater.log`.
+  - **Clean-up**: the next start of the app removes `runner`.
+  - **From older versions**: packages up to v0.3.0 hand over from the Chrome
+    launcher, whose updater merges the new `ui/` file by file and relaunches
+    `Hibari.exe`, which is now the starter of the Flutter app. Their
+    `frontend/` and `scripts/launch.py` stay behind unused.
 - **Source checkout** (`.git` present): 检测更新 fetches and counts the
-  commits behind upstream. 拉取更新 runs `git pull --ff-only`. 重启 restarts
-  the launcher, which rebuilds the UI when the sources are newer. After a
-  dependency change, `uv sync` is still manual.
+  commits behind upstream. 拉取更新 runs `git pull --ff-only`. 重启 starts the
+  app again, which restarts the backend with the new code. UI changes need a
+  `flutter build`, and a dependency change `uv sync`; both are manual.
 - **Tests**: `tests/test_update.py` covers the merge, the undo, and the updater
-  end to end in a subprocess. The whole flow was also run once on a built
-  Windows package: check, download, unpack, hand-over, install and relaunch
-  against a local fake release, keeping data, `mortal.pth` and preset avatars.
+  end to end in a subprocess. The whole flow was also run on a built Windows
+  package: check, download, unpack, hand-over, install and relaunch against
+  a local fake release, keeping data, `mortal.pth` and preset avatars (with
+  the Chrome launcher), and again with the Flutter app: a staged package,
+  重启并更新, install, relaunch of the new version, `runner` removed.
 - **Bootstrap**: packages up to v0.1.3 don't have this feature (it ships from v0.2.0), so the first
   update to a version with it is done by hand.
 
@@ -1065,8 +1001,10 @@ See `train_mortal/README.md`.
 `mjbot_mortal/mortal.pth` (131 MB) is not in git — copy it in manually
 (the README says where to get it).
 
-Needs `uv`, and Node.js (LTS) on `PATH`. The launcher and the release build
-find `npm` on `PATH` only.
+Needs `uv`, and Flutter on `PATH` with the desktop build tools for your OS
+(Windows: Visual Studio's C++ desktop workload and Developer Mode, for the
+plugins' symlinks; Linux: clang, cmake, ninja, GTK 3 and GStreamer dev
+packages; macOS: Xcode).
 
 ```
 uv sync                             # creates .venv with Python 3.12
@@ -1076,27 +1014,23 @@ uv run python -m scripts.selfplay --agent mortal --games 1   # our engine, Morta
 uv run python -m scripts.selfplay --agent simple --games 500 # fast fuzzing
 ```
 
-Frontend:
+App:
 
 ```
-cd frontend
-npm install
-npm run dev          # http://localhost:5173  (#/preview: UI preview; ?frame=N jumps to a frame)
+cd flutter
+flutter analyze; flutter test
+flutter run -d windows              # debug, hot reload; starts the backend from .venv
+flutter build windows --release     # build/windows/x64/runner/Release/hibari.exe
 ```
 
-**App**: double-click `start.cmd`. `scripts/launch.py` rebuilds
-`frontend/dist` if the sources changed and starts the backend on a free port
-(it also serves the built UI, one process). It then opens Chrome in `--app`
-mode with its own profile (`data/chrome-app`): a separate window with no
-address bar. Closing the window stops the backend. Logs are in
-`data/launcher.log` and `data/server.log`.
+**App**: double-click `start.cmd` (or `./start.sh`). It builds the app the
+first time and starts it; the app starts the backend on a free port and
+stops it when its window closes. The backend log is `data/server.log`.
 
-**Development**: double-click `dev.cmd` (or run it from any shell). It opens two
-windows, backend on :8000 and frontend on :5173 (which proxies `/api`), and
-then the browser. By hand, in two terminals (Windows PowerShell 5.1 has no
-`&&`):
+**Development**: `dev.cmd` runs the app in debug mode. To work on the backend
+with auto-reload, run it yourself and attach the app (`dev.sh` does both):
 
 ```
-uv run uvicorn backend.server.app:app --port 8000
-cd frontend; npm run dev
+uv run uvicorn backend.server.app:app --reload --port 8000
+cd flutter; flutter run -d windows --dart-entrypoint-args=--backend --dart-entrypoint-args=http://127.0.0.1:8000
 ```

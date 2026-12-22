@@ -4,17 +4,23 @@
 
 Output in release/ (the interpreter and packages are copied from .venv; nothing is downloaded):
 
-    Windows  Hibari-<v>-win64.zip            Hibari/Hibari.exe (scripts/release/Hibari.cs, compiled with csc)
-    Linux    Hibari-<v>-linux-x86_64.tar.gz  Hibari/start.sh
-    macOS    Hibari-<v>-macos-arm64.zip      Hibari/Hibari.app (the app folder is Contents/Resources/app;
-                                             user data goes to ~/Library/Application Support/Hibari)
+    Windows  Hibari-<v>-win64.zip            Hibari/Hibari.exe (scripts/release/Hibari.cs, compiled with csc:
+                                             starts ui/hibari.exe)
+    Linux    Hibari-<v>-linux-x86_64.tar.gz  Hibari/start.sh (starts ui/hibari)
+    macOS    Hibari-<v>-macos-arm64.zip      Hibari/Hibari.app (the Flutter app; the app folder is
+                                             Contents/Resources/app; user data goes to
+                                             ~/Library/Application Support/Hibari)
 
 The app folder keeps the repo layout, so paths in the code stay valid:
 
+    ui/               the Flutter desktop app (flutter build; it starts the backend with runtime/python)
     runtime/python/   standalone CPython 3.12 (the one .venv is based on) + .venv's site-packages
-    backend/ scripts/ frontend/dist/  mjbot_mortal/ (libriichi for this OS, mortal.pth if present)
+    backend/ scripts/ mjbot_mortal/ (libriichi for this OS, mortal.pth if present)
     LICENSE  使用说明.txt  VERSION (for 设置 → 更新)
     data/             only the AI avatars from this machine's data/ (seed for the first run)
+
+The Flutter app is in ui/ because its build has a data/ folder of its own next to the exe. Flutter must
+be on PATH (or in FLUTTER).
 
 Without mortal.pth (CI) pass --allow-no-weights; scripts/add_weights.py adds the weights, the preset
 avatars (mjbot_mortal/*avatars) and the AI avatars to a downloaded package later.
@@ -46,8 +52,8 @@ TARGETS = {
 IS_WIN = sys.platform == "win32"
 # venv-only files that must not land in the standalone interpreter
 SKIP_SITE = {"_virtualenv.py", "_virtualenv.pth", "__pycache__"}
-MAC_DATA = "$HOME/Library/Application Support/Hibari/data"
-ICONS = ROOT / "scripts" / "release" / "icons"  # made by scripts/make_icons.py from frontend/public/logo
+ICONS = ROOT / "scripts" / "release" / "icons"  # made by scripts/make_icons.py from flutter/assets/logo
+FLUTTER_DIR = ROOT / "flutter"
 
 
 def step(msg: str) -> None:
@@ -70,11 +76,28 @@ def site_packages(py_root: Path) -> Path:
     return py_root / "Lib" / "site-packages" if IS_WIN else py_root / "lib" / PY / "site-packages"
 
 
-def build_frontend() -> None:
-    npm = shutil.which("npm")
-    if not npm:
-        raise SystemExit("npm not found on PATH (Node.js is needed to build the UI)")
-    subprocess.run([npm, "run", "build"], cwd=ROOT / "frontend", check=True)
+def flutter_exe() -> str:
+    exe = os.environ.get("FLUTTER") or shutil.which("flutter")
+    if not exe:
+        raise SystemExit("flutter not found on PATH (set FLUTTER to its path)")
+    return exe
+
+
+def build_ui(version: str) -> Path:
+    """flutter build for this OS; returns the built bundle (folder, or Hibari.app on macOS)."""
+    target = {"win32": "windows", "linux": "linux", "darwin": "macos"}[sys.platform]
+    # flutter is a .bat on Windows: through the shell
+    subprocess.run([flutter_exe(), "build", target, "--release", f"--build-name={version}"],
+                   cwd=FLUTTER_DIR, check=True, shell=IS_WIN)
+    build = FLUTTER_DIR / "build"
+    out = {
+        "win32": build / "windows" / "x64" / "runner" / "Release",
+        "linux": build / "linux" / "x64" / "release" / "bundle",
+        "darwin": build / "macos" / "Build" / "Products" / "Release" / "Hibari.app",
+    }[sys.platform]
+    if not out.exists():
+        raise SystemExit(f"Flutter build output missing: {out}")
+    return out
 
 
 def copy_tree(src: Path, dst: Path, skip: set[str] = frozenset()) -> None:
@@ -145,39 +168,16 @@ def seed_ai_avatars(app: Path) -> None:
     step(f"AI avatars: {', '.join(versions)}")
 
 
-def mac_bundle(bundle: Path, version: str) -> Path:
-    """Hibari.app skeleton; returns the app folder (Contents/Resources/app)."""
-    contents = bundle / "Contents"
-    (contents / "MacOS").mkdir(parents=True)
-    (contents / "Resources").mkdir()
-    plist = {
-        "CFBundleName": "Hibari",
-        "CFBundleDisplayName": "雲雀 Hibari",
-        "CFBundleIdentifier": "io.github.ehwartz.hibari",
-        "CFBundleExecutable": "Hibari",
-        "CFBundlePackageType": "APPL",
-        "CFBundleShortVersionString": version,
-        "CFBundleVersion": version,
-        "LSMinimumSystemVersion": "11.0",
-        "NSHighResolutionCapable": True,
-        "CFBundleIconFile": "hibari",
-    }
+def mac_bundle(ui: Path, bundle: Path) -> Path:
+    """Hibari.app: the Flutter app with the backend in Contents/Resources/app; returns that folder."""
+    shutil.copytree(ui, bundle, symlinks=True)
     import plistlib
 
-    (contents / "Info.plist").write_bytes(plistlib.dumps(plist))
-    shutil.copy2(ICONS / "hibari.icns", contents / "Resources" / "hibari.icns")
-    write_script(
-        contents / "MacOS" / "Hibari",
-        f'''#!/bin/sh
-# Hibari.app entry point: the app folder is read-only, user data lives in Application Support.
-APP="$(cd "$(dirname "$0")/../Resources/app" && pwd)"
-export HIBARI_DATA="{MAC_DATA}"
-export PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=1
-unset PYTHONPATH PYTHONHOME VIRTUAL_ENV
-cd "$APP" && exec ./runtime/python/bin/python3 -m scripts.launch
-''',
-    )
-    return contents / "Resources" / "app"
+    info = bundle / "Contents" / "Info.plist"
+    plist = plistlib.loads(info.read_bytes())
+    plist["CFBundleDisplayName"] = "雲雀 Hibari"
+    info.write_bytes(plistlib.dumps(plist))
+    return bundle / "Contents" / "Resources" / "app"
 
 
 def main() -> None:
@@ -206,11 +206,12 @@ def main() -> None:
     if top.exists():
         step(f"removing old {top}")
         shutil.rmtree(top)
-    app = mac_bundle(top / "Hibari.app", version) if sys.platform == "darwin" else top
+    step("building the app (Flutter)")
+    ui = build_ui(version)
+    app = mac_bundle(ui, top / "Hibari.app") if sys.platform == "darwin" else top
     app.mkdir(parents=True, exist_ok=True)
-
-    step("building the UI")
-    build_frontend()
+    if sys.platform != "darwin":
+        copy_tree(ui, app / "ui")
 
     step("copying the Python runtime")
     py = app / "runtime" / "python"
@@ -232,9 +233,8 @@ def main() -> None:
     step("copying the app")
     copy_tree(ROOT / "backend", app / "backend")
     (app / "scripts").mkdir()
-    for name in ("__init__.py", "launch.py", "updater.py"):
+    for name in ("__init__.py", "handoff.py", "updater.py"):
         shutil.copy2(ROOT / "scripts" / name, app / "scripts" / name)
-    copy_tree(ROOT / "frontend" / "dist", app / "frontend" / "dist")
     bot = app / "mjbot_mortal"
     (bot / "libriichi").mkdir(parents=True)
     for name in ("_libriichi_loader.py", "bot.py", "model.py", "meta_show.py", "ot_settings.json", "LICENSE", "README.md"):
@@ -269,11 +269,9 @@ def main() -> None:
         write_script(
             app / "start.sh",
             '''#!/bin/sh
-# Hibari: starts the backend and opens the app window. Logs: data/launcher.log, data/server.log
+# Hibari: the app starts the backend itself. Its log: data/server.log
 cd "$(dirname "$0")" || exit 1
-export PYTHONNOUSERSITE=1
-unset PYTHONPATH PYTHONHOME VIRTUAL_ENV
-exec ./runtime/python/bin/python3 -m scripts.launch
+exec ./ui/hibari "$@"
 ''',
         )
 
@@ -286,6 +284,11 @@ exec ./runtime/python/bin/python3 -m scripts.launch
          str(py)],
         check=True, cwd=app,
     )
+
+    if sys.platform == "darwin":
+        # the backend added to Contents/Resources changes the bundle: sign it again (ad hoc)
+        step("signing Hibari.app (ad hoc)")
+        subprocess.run(["codesign", "--force", "--deep", "--sign", "-", str(top / "Hibari.app")], check=True)
 
     if args.no_archive:
         return

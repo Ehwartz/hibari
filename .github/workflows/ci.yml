@@ -1,4 +1,5 @@
-# Tests, portable packages and a smoke test of each package on Windows, Linux and macOS.
+# Tests, portable packages (the Flutter app + the Python backend) and a smoke test of each package on
+# Windows, Linux and macOS.
 # The Mortal weights are not in the repository: packages are built without them (add them with
 # scripts/add_weights.py) and the tests that run the network are skipped.
 # A tag v* also publishes the packages as a GitHub release.
@@ -29,15 +30,26 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: astral-sh/setup-uv@v7
-      - uses: actions/setup-node@v5
+      - uses: subosito/flutter-action@v2
         with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: frontend/package-lock.json
+          flutter-version: 3.50.3 # the version the app is developed with
+          channel: stable
+          cache: true
+      - name: Linux build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev \
+            libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev
       - name: Install
         run: |
           uv sync --frozen
-          cd frontend && npm ci
+          cd flutter && flutter pub get
+      - name: Analyze and test the app
+        working-directory: flutter
+        run: |
+          flutter analyze
+          flutter test
       - name: Tests
         run: uv run pytest -q -rs -x --tb=short
       - name: Build package
@@ -67,6 +79,6 @@ jobs:
         with:
           files: dist/*
           body: |
-            免安装版本（Windows x64 / macOS Apple Silicon / Linux x86_64）。
+            免安装版本（Windows x64 / macOS Apple Silicon / Linux x86_64），不再需要浏览器。
             本发布不包含 Mortal 模型权重：请将 mortal.pth 放入 mjbot_mortal 目录
             （macOS：Hibari.app/Contents/Resources/app/mjbot_mortal），详见包内“使用说明.txt”。

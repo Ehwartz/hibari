@@ -35,6 +35,20 @@ const own = 1.22; // the viewer's hand is drawn larger
 const feltHalf = 12.4;
 const rim = 1.5;
 
+// The front row (game screen): your hand and melds large, along the cloth's near edge,
+// which runs `frontExtra` further toward you to make room; the hand starts at `handLeft`
+// and stays there (a draw or a discard does not shift it), the melds sit at the right.
+const ownBig = 1.85, ownMeld = 1.35;
+const frontExtra = 4.1;
+const handLeft = -12.3; // 13 tiles centred, the draw to their right
+const frontBottom = feltHalf + frontExtra - 0.95; // where the tiles' bottoms line up (room below for the AI's numbers and 铳率 bars)
+// With the front row the side players' hands and melds sit this much toward you, leaving
+// the top corners clear for the player across's card.
+const sideShift = 1.6;
+
+/// How far a tile's side shows below its face, in tile widths (see TablePainter._tile).
+double sideDepth(Look look) => look == Look.own ? 0.4 : 0.16;
+
 /// Rotate a point of seat `rel`'s frame onto the table.
 Offset toTable(int rel, Offset local) {
   final th = -rel * math.pi / 2;
@@ -46,15 +60,20 @@ double seatAngle(int rel) => -rel * math.pi / 2;
 
 Offset doraPos(int i) => Offset((i - 2) * (w * doraScale + 0.05), doraZ);
 
-Map<int, Place> compute(TableState st, bool openHands) {
+/// `doraOnTable`: the indicators lie on the console (off: a panel beside the table shows them).
+/// `front`: lay your hand and melds out as the front row; the value is the cloth's half width.
+Map<int, Place> compute(TableState st, bool openHands, {bool doraOnTable = true, double? front}) {
   final out = <int, Place>{};
-  for (var i = 0; i < st.dora.length; i++) {
+  for (var i = 0; doraOnTable && i < st.dora.length; i++) {
     out[st.dora[i]] = Place(doraPos(i), 0, Look.up, doraScale);
   }
   for (var seat = 0; seat < 4; seat++) {
     final rel = (seat - st.human + 4) % 4;
     void put(int id, double x, double z, double angle, Look look, [double scale = 1]) =>
         out[id] = Place(toTable(rel, Offset(x, z)), angle + seatAngle(rel), look, scale);
+    // a side player's hand and melds, moved toward the viewer (front row only)
+    final along = front != null && rel.isOdd ? sideShift * toTable(rel, const Offset(1, 0)).dy.sign : 0.0;
+    void putRow(int id, double x, double z, double angle, Look look, [double scale = 1]) => put(id, x + along, z, angle, look, scale);
     final s = st.seats[seat];
 
     // river: rows of six, the third row takes the rest; riichi tile sideways
@@ -78,54 +97,123 @@ Map<int, Place> compute(TableState st, bool openHands) {
       }
     }
 
-    // melds from the right corner leftwards; the called tile points at whom it came from
-    var right = meldRight;
-    for (final m in s.melds) {
-      final items = [for (final id in m.ids) (id: id, side: false, down: false)];
-      if (m.type == 'ankan' && items.length == 4) {
-        items[0] = (id: items[0].id, side: false, down: true);
-        items[3] = (id: items[3].id, side: false, down: true);
-      } else if (m.called >= 0) {
-        final at = {3: 0, 2: 1, 1: items.length}[m.rel]!;
-        items.insert(at, (id: m.called, side: true, down: false));
-      }
-      var width = -gap;
-      for (final it in items) {
-        width += (it.side ? h : w) + gap;
-      }
-      var mx = right - width;
-      for (final it in items) {
-        if (it.side) {
-          final z = handZ + (h - w) / 2; // flush with the near edge
-          put(it.id, mx + h / 2, z, -math.pi / 2, Look.up);
-          if (m.added >= 0) put(m.added, mx + h / 2, z - w - gap, -math.pi / 2, Look.up);
-          mx += h + gap;
-        } else {
-          put(it.id, mx + w / 2, handZ, 0, it.down ? Look.down : Look.up);
-          mx += w + gap;
-        }
-      }
-      right -= width + 0.3;
+    if (rel == 0 && front != null) {
+      _frontRow(s, front, put);
+      continue;
     }
-    final meldsW = meldRight - right;
 
-    // hand (and the drawn tile a little apart)
+    // hand and melds as one row centred on the seat's axis (as in 0.3.0): the hand, room for a
+    // draw (always kept, so drawing moves nothing), then the melds, the first one rightmost
     final look = s.revealed || (rel != 0 && openHands)
         ? Look.up
         : rel == 0
             ? Look.own
             : Look.edge;
     final k = look == Look.own ? own : 1.0;
-    final n = s.hand.length;
-    final width = n * (w * k + gap) + (s.drawn >= 0 ? drawnGap + w * k : 0);
-    var x0 = -width / 2 - 0.6;
-    final limit = meldRight - meldsW - 0.5;
-    if (x0 + width > limit) x0 = limit - width;
+    final seatRow = _row(s, k);
+    final step = w * k + gap;
     final z = look == Look.own ? handZ + 0.25 : handZ;
-    for (var i = 0; i < n; i++) {
-      put(s.hand[i], x0 + i * (w * k + gap) + w * k / 2, z, 0, look, k);
+    for (var i = 0; i < s.hand.length; i++) {
+      putRow(s.hand[i], seatRow.x0 + i * step + w * k / 2, z, 0, look, k);
     }
-    if (s.drawn >= 0) put(s.drawn, x0 + n * (w * k + gap) + drawnGap + w * k / 2, z, 0, look, k);
+    if (s.drawn >= 0) putRow(s.drawn, seatRow.x0 + s.hand.length * step + drawnGap + w * k / 2, z, 0, look, k);
+    var right = seatRow.x0 + seatRow.width;
+    for (final m in s.melds) {
+      final items = _meldItems(m);
+      final width = _meldWidth(items, 1);
+      var mx = right - width;
+      for (final it in items) {
+        if (it.side) {
+          final z = handZ + (h - w) / 2; // flush with the near edge
+          putRow(it.id, mx + h / 2, z, -math.pi / 2, Look.up);
+          if (m.added >= 0) putRow(m.added, mx + h / 2, z - w - gap, -math.pi / 2, Look.up);
+          mx += h + gap;
+        } else {
+          putRow(it.id, mx + w / 2, handZ, 0, it.down ? Look.down : Look.up);
+          mx += w + gap;
+        }
+      }
+      right -= width + _meldSpace;
+    }
   }
   return out;
+}
+
+const _meldSpace = 0.3, _handToMelds = 0.6;
+
+double _meldWidth(List<({int id, bool side, bool down})> items, double k) {
+  var width = -gap;
+  for (final it in items) {
+    width += (it.side ? h : w) * k + gap;
+  }
+  return width;
+}
+
+/// A seat's row outside the front row: where the hand starts and the whole row's width.
+({double x0, double width}) _row(Seat s, double k) {
+  final hand = s.hand.length * (w * k + gap) + drawnGap + w * k;
+  var melds = 0.0;
+  for (final m in s.melds) {
+    melds += _meldWidth(_meldItems(m), 1) + _meldSpace;
+  }
+  final width = hand + (s.melds.isEmpty ? 0 : _handToMelds + melds - _meldSpace);
+  return (x0: -width / 2, width: width);
+}
+
+/// Where another player's hand starts, along their side (their frame; for the player across
+/// it shows at the right end on screen): their card goes just beyond it.
+double handStart(Seat s) => _row(s, 1).x0;
+
+typedef _Put = void Function(int id, double x, double z, double angle, Look look, [double scale]);
+
+/// Melds as above with the called tile turned toward whom it came from.
+List<({int id, bool side, bool down})> _meldItems(Meld m) {
+  final items = [for (final id in m.ids) (id: id, side: false, down: false)];
+  if (m.type == 'ankan' && items.length == 4) {
+    items[0] = (id: items[0].id, side: false, down: true);
+    items[3] = (id: items[3].id, side: false, down: true);
+  } else if (m.called >= 0) {
+    final at = {3: 0, 2: 1, 1: items.length}[m.rel]!;
+    items.insert(at, (id: m.called, side: true, down: false));
+  }
+  return items;
+}
+
+void _frontRow(Seat s, double halfW, _Put put) {
+  const km = ownMeld, k = ownBig;
+  // melds from the right leftwards, bottoms on the line; an added kan tile on top of the sideways one
+  var right = math.min(26.0, halfW - 1.2);
+  for (final m in s.melds) {
+    final items = _meldItems(m);
+    var width = -gap;
+    for (final it in items) {
+      width += (it.side ? h : w) * km + gap;
+    }
+    var mx = right - width;
+    for (final it in items) {
+      if (it.side) {
+        final z = frontBottom - sideDepth(Look.up) * km - w * km / 2;
+        put(it.id, mx + h * km / 2, z, -math.pi / 2, Look.up, km);
+        if (m.added >= 0) put(m.added, mx + h * km / 2, z - w * km - gap, -math.pi / 2, Look.up, km);
+        mx += h * km + gap;
+      } else {
+        final look = it.down ? Look.down : Look.up;
+        put(it.id, mx + w * km / 2, frontBottom - sideDepth(look) * km - h * km / 2, 0, look, km);
+        mx += w * km + gap;
+      }
+    }
+    right -= width + 0.4 * km;
+  }
+  // the hand from its left end; room for a draw is always kept, so drawing moves nothing
+  final look = s.revealed ? Look.up : Look.own;
+  final step = w * k + gap;
+  final n = s.hand.length;
+  final full = n * step + drawnGap * k + w * k;
+  var x0 = handLeft;
+  if (x0 + full > right - 0.6) x0 = right - 0.6 - full;
+  final z = frontBottom - sideDepth(look) * k - h * k / 2;
+  for (var i = 0; i < n; i++) {
+    put(s.hand[i], x0 + i * step + w * k / 2, z, 0, look, k);
+  }
+  if (s.drawn >= 0) put(s.drawn, x0 + n * step + drawnGap * k + w * k / 2, z, 0, look, k);
 }

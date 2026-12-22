@@ -8,9 +8,13 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-/// The app folder: the one holding backend/ (the repository, or the unpacked release).
+/// The app folder: the one holding backend/ (the repository, or the unpacked release:
+/// the exe is in ui/ there; in the macOS app the backend is in Contents/Resources/app).
 String? findRoot() {
-  final starts = [File(Platform.resolvedExecutable).parent, Directory.current];
+  final exeDir = File(Platform.resolvedExecutable).parent;
+  final bundled = Directory('${exeDir.parent.path}/Resources/app');
+  if (Platform.isMacOS && File('${bundled.path}/backend/server/app.py').existsSync()) return bundled.path;
+  final starts = [exeDir, Directory.current];
   for (final start in starts) {
     Directory? d = start.absolute;
     while (d != null) {
@@ -22,10 +26,27 @@ String? findRoot() {
   return null;
 }
 
-/// The user's data folder (settings, logs, avatars): $HIBARI_DATA or `<root>/data`.
+/// Inside a macOS app bundle (read-only once signed): user data goes to Application Support.
+bool _inMacBundle(String root) => Platform.isMacOS && root.contains('.app/Contents/Resources/');
+
+/// The user's data folder (settings, logs, avatars): $HIBARI_DATA, else `<root>/data`
+/// (macOS app: ~/Library/Application Support/Hibari/data).
 String dataDir(String root) {
   final env = Platform.environment['HIBARI_DATA'];
-  return env != null && env.isNotEmpty ? env : '$root/data';
+  if (env != null && env.isNotEmpty) return env;
+  if (_inMacBundle(root)) return '${Platform.environment['HOME']}/Library/Application Support/Hibari/data';
+  return '$root/data';
+}
+
+/// First run of the macOS app: start from the data the package ships (the AI avatars).
+void _seedData(String root, String data) {
+  final seed = Directory('$root/data');
+  if (!_inMacBundle(root) || Directory(data).existsSync() || !seed.existsSync()) return;
+  for (final f in seed.listSync(recursive: true).whereType<File>()) {
+    final to = File('$data/${f.path.substring(seed.path.length + 1)}');
+    to.parent.createSync(recursive: true);
+    f.copySync(to.path);
+  }
 }
 
 /// The interpreter: the release's bundled runtime, else the project's uv venv.
@@ -47,10 +68,11 @@ class BackendError implements Exception {
 }
 
 class Backend {
-  Backend._(this.base, this.root, this._proc, this._log);
+  Backend._(this.base, this.root, this._proc, this._log, [this.python]);
 
   final Uri base;
   final String? root;
+  final String? python;
   final Process? _proc;
   final IOSink? _log;
 
@@ -67,7 +89,12 @@ class Backend {
     if (root == null) throw BackendError('找不到 Hibari 程序文件夹（含 backend/ 的目录）。');
     final python = findPython(root);
     if (python == null) throw BackendError('找不到 Python 运行环境。\n源码运行请先在 $root 里执行 uv sync。');
+    _seedData(root, dataDir(root));
     final data = Directory(dataDir(root))..createSync(recursive: true);
+    // the updater's copy of the interpreter, left from the last update
+    try {
+      Directory('${data.path}/update/runner').deleteSync(recursive: true);
+    } catch (_) {}
     final log = File('${data.path}/server.log').openWrite(mode: FileMode.append);
     log.writeln('--- ${DateTime.now().toIso8601String()} started by the app ---');
 
@@ -80,7 +107,7 @@ class Backend {
       python,
       ['-m', 'uvicorn', 'backend.server.app:app', '--host', '127.0.0.1', '--port', '$port'],
       workingDirectory: root,
-      environment: {'HIBARI_PARENT_PID': '$pid', 'PYTHONIOENCODING': 'utf-8', 'PYTHONUNBUFFERED': '1'},
+      environment: _pyEnv(root, data.path),
     );
     proc.stdout.listen(log.add);
     proc.stderr.listen(log.add);
@@ -92,7 +119,35 @@ class Backend {
       await log.flush();
       throw BackendError('后端没有启动成功：$e\n\n详细信息见 ${data.path}${Platform.pathSeparator}server.log');
     }
-    return Backend._(base, root, proc, log);
+    return Backend._(base, root, proc, log, python);
+  }
+
+  /// The bundled interpreter must not pick up another Python installation's settings.
+  static Map<String, String> _pyEnv(String root, String data) => {
+        'HIBARI_PARENT_PID': '$pid',
+        'HIBARI_DATA': data,
+        'PYTHONIOENCODING': 'utf-8',
+        'PYTHONUNBUFFERED': '1',
+        'PYTHONNOUSERSITE': '1',
+        'PYTHONPATH': '',
+        'PYTHONHOME': '',
+        'VIRTUAL_ENV': '',
+        if (_inMacBundle(root)) 'PYTHONDONTWRITEBYTECODE': '1', // the signed bundle stays as shipped
+      };
+
+  /// 设置 → 更新 → 重启: start Hibari again and quit. With a downloaded package (`apply`),
+  /// scripts/handoff.py waits for this app to exit, then has scripts/updater.py swap the
+  /// new files in and start the new version; otherwise this program simply starts anew.
+  Future<Never> restart({required bool apply}) async {
+    final r = root, py = python;
+    if (apply && r != null && py != null) {
+      await Process.start(py, ['-m', 'scripts.handoff', '$pid'],
+          workingDirectory: r, environment: _pyEnv(r, dataDir(r)), mode: ProcessStartMode.detached);
+    } else {
+      await Process.start(Platform.resolvedExecutable, const [], mode: ProcessStartMode.detached);
+    }
+    await stop();
+    exit(0);
   }
 
   static Future<void> _waitReady(Uri base, Process? proc, Duration timeout) async {

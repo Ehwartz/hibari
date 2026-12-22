@@ -4,11 +4,12 @@ Two kinds of installs:
 
 * ``release``: a portable package (``Hibari.exe`` / ``Hibari.app`` / ``start.sh``). ``check`` reads the
   latest GitHub release; ``download`` fetches this platform's package into ``DATA/update`` and unpacks it
-  there; ``restart`` asks the launcher to stop, after which ``scripts/updater.py`` (run from a copy of the
-  Python runtime, so no file of the app is in use) swaps the new files in and starts Hibari again.
-* ``git``: a source checkout (``start.cmd`` etc.). ``check`` fetches and counts the commits behind;
-  ``pull`` runs ``git pull --ff-only``; ``restart`` restarts the launcher, which rebuilds the UI when the
-  sources are newer.
+  there; ``restart`` tells the app whether a package is staged: the app then starts ``scripts/handoff.py``
+  and quits, and ``scripts/updater.py`` (run from a copy of the Python runtime, so no file of the app is in
+  use) swaps the new files in and starts Hibari again.
+* ``git``: a source checkout. ``check`` fetches and counts the commits behind; ``pull`` runs
+  ``git pull --ff-only``; ``restart`` has the app start itself again (rebuild the Flutter app for UI
+  changes).
 
 Your data (``DATA``: settings, logs, avatars, drill results) is never touched, and in ``mjbot_mortal`` the
 files the package doesn't have (``mortal.pth``, preset avatars) stay.
@@ -36,7 +37,6 @@ REPO = "Ehwartz/hibari"
 LATEST = os.environ.get("HIBARI_UPDATE_API") or f"https://api.github.com/repos/{REPO}/releases/latest"
 UPDATE = DATA / "update"
 STAGED = UPDATE / "staged"
-RESTART_FLAG = UPDATE / "restart.json"
 
 
 def _tls() -> ssl.SSLContext:
@@ -203,11 +203,8 @@ def download(info: dict) -> None:
 # -- restart ----------------------------------------------------------------------------------------------
 
 def request_restart() -> dict:
-    """Ask the launcher (it polls for this file) to stop and start again, applying a staged package."""
-    apply = mode() == "release" and (STAGED / "manifest.json").exists()
-    UPDATE.mkdir(parents=True, exist_ok=True)
-    RESTART_FLAG.write_text(json.dumps({"apply": apply}), encoding="utf-8")
-    return {"apply": apply, "launcher": os.environ.get("HIBARI_LAUNCHER") == "1"}
+    """Whether the restart installs a staged package (the app starts scripts/handoff.py then)."""
+    return {"apply": mode() == "release" and (STAGED / "manifest.json").exists()}
 
 
 def app_root_for_update() -> tuple[Path, Path]:

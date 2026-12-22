@@ -462,7 +462,6 @@ class AidState extends ChangeNotifier {
     return TableDecor(
       notes: base.notes,
       dim: base.dim,
-      callout: base.callout,
       glow: base.glow,
       waitEdge: waitEdge,
       dealIn: dealIn,
@@ -472,6 +471,9 @@ class AidState extends ChangeNotifier {
       tileWaits: tileWaits,
       seatWaits: r != null && Aid.otherWaits.on && openTable ? r.seats : const [],
       sameKind: Aid.sameTile.on && hoverName != null && hoverName != '?' ? kind(hoverName) : null,
+      wideFelt: base.wideFelt,
+      doraPanel: base.doraPanel,
+      front: base.front,
     );
   }
 }
