@@ -72,6 +72,17 @@ def actual_action(events: list[dict], i: int, seat: int) -> dict:
     return {"type": "none"}
 
 
+def beaten_by_ron(events: list[dict], i: int, seat: int) -> bool:
+    """Whether another player won on the tile of ``events[i]`` and ``seat`` did not."""
+    winners = set()
+    for ev in events[i + 1 :]:
+        if ev["type"] == "hora":
+            winners.add(ev["actor"])
+        elif ev["type"] not in _SKIP:
+            break
+    return events[i].get("actor") != seat and bool(winners) and seat not in winners
+
+
 def review_game(events: list[dict], progress: Callable[[int, int], None] | None = None) -> dict[str, Any]:
     """``progress(done, total)`` is called after each event (the end-of-game summary shows it)."""
     start = events[0]
@@ -85,6 +96,8 @@ def review_game(events: list[dict], progress: Callable[[int, int], None] | None 
         if not out or not out.get("meta") or "q_values" not in out["meta"]:
             continue
         probs, q = _probs(out["meta"])
+        if "hora" not in probs and beaten_by_ron(events, i, seat):
+            continue  # the call would not have counted (the game does not even ask)
         actual = actual_action(events, i, seat)
         actual_label = "none" if actual["type"] == "none" else action_label(actual)
         best = max(probs, key=probs.get)

@@ -423,7 +423,7 @@ class _PlayPageState extends State<PlayPage> {
     if (gameOver) return App.go('/');
     final choice = await showDialog<String>(
       context: context,
-      barrierColor: C.b(0.6),
+      barrierColor: C.shadow(0.6),
       builder: (context) => const QuitDialog(),
     );
     if (choice == 'save') _quit(true);
@@ -494,8 +494,11 @@ class _PlayPageState extends State<PlayPage> {
               if (st.started) ...hud.seats(st),
               hud.topLeft([if (st.started) DoraPanel(st: st), const AutoPanel()]),
               if (Aid.hints.on) hud.hint(HintPanel(rows: hintRows(hint), title: '$ai 推荐')),
-              if (calls.isNotEmpty) hud.buttons(CallButtons(key: ValueKey(_step), actions: calls, onAction: _act)),
-              if (callout != null) hud.fx(st, callout),
+              if (calls.isNotEmpty) hud.buttons(CallButtons(key: ValueKey(_step), actions: calls, onAction: _act, scale: hud.callScale, room: hud.callRoom)),
+              if (callout != null)
+                hud.fx(st, callout, onDone: () {
+                  if (_callout == callout) setState(() => _callout = null);
+                }),
               if (risk != null)
                 Positioned(
                   left: 0,
@@ -505,10 +508,11 @@ class _PlayPageState extends State<PlayPage> {
                 ),
               if (_notice != null)
                 Positioned(left: 0, right: 0, bottom: 150, child: Center(child: _Chip(_notice!))),
-              if (_intro != null) Positioned.fill(child: IntroBanner(key: ValueKey(_intro!.key), round: _intro!.round, sub: _intro!.sub, ms: _introMs)),
-              if (_modal == 'result') Positioned.fill(child: ResultModal(st: st, onClose: _release)),
+              if (_intro != null) Positioned.fill(key: ValueKey(('intro', _intro!.key)), child: IntroBanner(round: _intro!.round, sub: _intro!.sub, ms: _introMs)),
+              if (_modal == 'result') Positioned.fill(key: const ValueKey('result'), child: ResultModal(st: st, onClose: _release)),
               if (_modal == 'end')
                 Positioned.fill(
+                  key: const ValueKey('end'),
                   child: EndModal(st: st, actions: [
                     Tooltip(
                       message: _saved ? '在牌谱回放里复盘，完成后显示复盘摘要' : '保存牌谱中…',
@@ -545,12 +549,12 @@ class _PlayPageState extends State<PlayPage> {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
             decoration: BoxDecoration(
-              color: _status == 'live' ? const Color(0x66059669) : const Color(0x66D97706),
+              color: _status == 'live' ? C.emerald600.withValues(alpha: 0.4) : const Color(0x66D97706),
               borderRadius: BorderRadius.circular(99),
             ),
             child: Text(
               _status == 'live' ? '已连接' : (_status == 'connecting' ? '连接中…' : '重连中…'),
-              style: TextStyle(fontSize: 12, color: _status == 'live' ? const Color(0xFFA7F3D0) : const Color(0xFFFDE68A)),
+              style: TextStyle(fontSize: 12, color: _status == 'live' ? C.emerald300 : C.gold),
             ),
           ),
           const Spacer(),

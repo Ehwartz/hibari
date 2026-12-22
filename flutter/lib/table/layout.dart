@@ -46,8 +46,11 @@ const frontBottom = feltHalf + frontExtra - 0.95; // where the tiles' bottoms li
 // the top corners clear for the player across's card.
 const sideShift = 1.6;
 
-/// How far a tile's side shows below its face, in tile widths (see TablePainter._tile).
+/// How far a tile's side shows beside its face, in tile widths: below it when the tile lies on
+/// the cloth, above it for your standing hand (its top side; see sideAbove, paintTile).
 double sideDepth(Look look) => look == Look.own ? 0.4 : 0.16;
+
+bool sideAbove(Look look) => look == Look.own;
 
 /// Rotate a point of seat `rel`'s frame onto the table.
 Offset toTable(int rel, Offset local) {
@@ -112,7 +115,7 @@ Map<int, Place> compute(TableState st, bool openHands, {bool doraOnTable = true,
     final k = look == Look.own ? own : 1.0;
     final seatRow = _row(s, k);
     final step = w * k + gap;
-    final z = look == Look.own ? handZ + 0.25 : handZ;
+    final z = look == Look.own ? handZ + 0.25 + sideDepth(look) * k : handZ;
     for (var i = 0; i < s.hand.length; i++) {
       putRow(s.hand[i], seatRow.x0 + i * step + w * k / 2, z, 0, look, k);
     }
@@ -211,7 +214,7 @@ void _frontRow(Seat s, double halfW, _Put put) {
   final full = n * step + drawnGap * k + w * k;
   var x0 = handLeft;
   if (x0 + full > right - 0.6) x0 = right - 0.6 - full;
-  final z = frontBottom - sideDepth(look) * k - h * k / 2;
+  final z = frontBottom - (sideAbove(look) ? 0 : sideDepth(look) * k) - h * k / 2;
   for (var i = 0; i < n; i++) {
     put(s.hand[i], x0 + i * step + w * k / 2, z, 0, look, k);
   }

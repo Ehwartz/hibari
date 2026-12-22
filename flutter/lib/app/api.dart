@@ -51,9 +51,11 @@ class Settings {
   set botDir(String v) => json['bot_dir'] = v;
   String? get botDirResolved => json['bot_dir_resolved'] as String?;
   String? get botDirLoaded => json['bot_dir_loaded'] as String?;
-  String get felt => json['felt'] as String? ?? 'green';
+  String get skin => json['skin'] as String? ?? 'sakura';
+  set skin(String v) => json['skin'] = v;
+  String get felt => json['felt'] as String? ?? 'theme';
   set felt(String v) => json['felt'] = v;
-  String get background => json['background'] as String? ?? 'dark';
+  String get background => json['background'] as String? ?? 'theme';
   set background(String v) => json['background'] = v;
   Map<String, int> get assets => {for (final e in (json['assets'] as Map? ?? const {}).entries) '${e.key}': (e.value as num).toInt()};
   String get assetDir => json['asset_dir'] as String? ?? '';

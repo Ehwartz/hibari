@@ -2,7 +2,7 @@
 from backend.agents.mortal_agent import MortalAgent
 from backend.agents.simple_agent import SimpleAgent
 from tests.weights import requires_weights
-from backend.analysis.review import action_label, actual_action, review_game
+from backend.analysis.review import action_label, actual_action, beaten_by_ron, review_game
 from backend.engine.driver import run_game
 from backend.engine.game import Game
 from backend.engine.rules import Rules
@@ -39,3 +39,12 @@ def test_review_of_a_mortal_seat_agrees_with_itself():
     assert s["matches"] == s["decisions"] and s["bad"] == 0
     d = next(d for d in review["decisions"] if d["discard"])
     assert abs(sum(d["probs"].values()) - 1) < 1e-3 and d["actual"] in d["probs"]
+
+
+def test_call_on_a_tile_another_player_won_on_is_no_decision():
+    evs = [{"type": "dahai", "actor": 1, "pai": "C"}, {"type": "hora", "actor": 2, "target": 1}, {"type": "end_kyoku"}]
+    assert beaten_by_ron(evs, 0, 0)
+    assert not beaten_by_ron(evs, 0, 2)
+    assert not beaten_by_ron([evs[0], {"type": "tsumo", "actor": 2}, evs[1]], 0, 0)
+    both = [evs[0], evs[1], {"type": "hora", "actor": 0, "target": 1}]
+    assert not beaten_by_ron(both, 0, 0)

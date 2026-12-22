@@ -11,7 +11,7 @@ import '../app/theme.dart';
 import '../ui/shell.dart';
 import '../ui/widgets.dart';
 
-const _hue = Color(0xFF34D399); // one series: emerald
+Color get _hue => C.emerald; // one series: the accent
 
 String _pct(num? v) => v == null ? '—' : '${(v * 100).toStringAsFixed(1)}%';
 String _num(num? v, [int digits = 0]) => v == null ? '—' : v.toStringAsFixed(digits);
@@ -112,7 +112,7 @@ class _StatsPageState extends State<StatsPage> {
                 borderRadius: BorderRadius.circular(6),
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                  child: Text(label, style: TextStyle(fontSize: 13, color: v == cur ? C.white : C.w(0.65))),
+                  child: Text(label, style: TextStyle(fontSize: 13, color: v == cur ? Colors.white : C.w(0.65))),
                 ),
               ),
             ),
@@ -444,7 +444,7 @@ class _TrendPainter extends CustomPainter {
     for (var i = 0; i < n; i++) {
       final at = Offset(x(i), y(vals[i]));
       final rad = hover == i ? 5.5 : 4.0;
-      c.drawCircle(at, rad + 2, Paint()..color = const Color(0xFF0D1813));
+      c.drawCircle(at, rad + 2, Paint()..color = C.panel);
       c.drawCircle(at, rad, Paint()..color = _hue.withValues(alpha: w.average && hover != i ? 0.45 : 1));
     }
   }

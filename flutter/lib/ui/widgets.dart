@@ -4,7 +4,19 @@
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../app/skin.dart';
 import '../app/theme.dart';
+
+/// A panel over the cloth: the skin's veil, a line of light along the top, a soft shadow.
+BoxDecoration glassPanel({double a = 0.42, double radius = 14}) => BoxDecoration(
+      borderRadius: BorderRadius.circular(radius),
+      gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [
+        Color.alphaBlend(Skin.now.accent.withValues(alpha: 0.05), C.b(a)),
+        C.b(a + 0.12),
+      ]),
+      border: Border.all(color: Skin.now.light ? const Color(0xB3FFFFFF) : Skin.now.accentSoft.withValues(alpha: 0.16)),
+      boxShadow: [BoxShadow(color: C.shadow(0.3), blurRadius: 14, blurStyle: BlurStyle.outer)],
+    );
 
 /// A raised surface: faint top-lit gradient, hairline border, soft shadow below.
 class HCard extends StatelessWidget {
@@ -18,13 +30,51 @@ class HCard extends StatelessWidget {
         width: width,
         padding: padding,
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: C.w(0.08)),
-          gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [C.w(0.055), C.w(0.025)]),
-          boxShadow: [BoxShadow(color: C.b(0.45), blurRadius: 28, offset: const Offset(0, 10), spreadRadius: -14)],
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: Skin.now.light ? Colors.white : Color.lerp(C.w(0.08), Skin.now.accentSoft.withValues(alpha: 0.16), 0.6)!),
+          gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: Skin.now.light ? const [Color(0xF2FFFFFF), Color(0xB8FFFFFF)] : [C.w(0.085), C.w(0.03)]),
+          boxShadow: [BoxShadow(color: C.shadow(0.3), blurRadius: 14, blurStyle: BlurStyle.outer)],
         ),
         child: child,
       );
+}
+
+/// A small on/off switch. Drawn on whole pixels: a knob on half pixels looks off its centre.
+class MiniSwitch extends StatelessWidget {
+  const MiniSwitch(this.on, {super.key});
+  final bool on;
+  @override
+  Widget build(BuildContext context) => TweenAnimationBuilder<double>(
+        tween: Tween(end: on ? 1 : 0),
+        duration: const Duration(milliseconds: 150),
+        curve: Curves.easeOut,
+        builder: (context, t, _) => CustomPaint(
+          size: const Size(32, 18),
+          painter: _SwitchPainter(t, Color.lerp(C.w(0.22), C.emerald500, t)!, MediaQuery.devicePixelRatioOf(context)),
+        ),
+      );
+}
+
+class _SwitchPainter extends CustomPainter {
+  const _SwitchPainter(this.t, this.track, this.dpr);
+  final double t, dpr;
+  final Color track;
+
+  @override
+  void paint(Canvas c, Size size) {
+    // the canvas may start between two pixels: move to the nearest whole one
+    final m = c.getTransform();
+    double off(double v) => (v.roundToDouble() - v) / dpr;
+    c.translate(off(m[12]), off(m[13]));
+    c.drawRRect(RRect.fromRectAndRadius(Offset.zero & size, Radius.circular(size.height / 2)), Paint()..color = track);
+    c.drawCircle(Offset(size.height / 2 + t * (size.width - size.height), size.height / 2), size.height / 2 - 2.5, Paint()..color = Colors.white);
+  }
+
+  @override
+  bool shouldRepaint(_SwitchPainter old) => old.t != t || old.track != track || old.dpr != dpr;
 }
 
 class CardTitle extends StatelessWidget {
@@ -65,7 +115,7 @@ class _PrimaryButtonState extends State<PrimaryButton> {
   @override
   Widget build(BuildContext context) {
     final on = widget.onPressed != null;
-    final r = BorderRadius.circular(widget.pill ? 999 : (widget.big ? 12 : 10));
+    final r = BorderRadius.circular(widget.pill || widget.big ? 999 : 12);
     return MouseRegion(
       cursor: on ? SystemMouseCursors.click : SystemMouseCursors.basic,
       onEnter: (_) => setState(() => _hover = true),
@@ -87,16 +137,16 @@ class _PrimaryButtonState extends State<PrimaryButton> {
                   ? LinearGradient(
                       begin: Alignment.topCenter,
                       end: Alignment.bottomCenter,
-                      colors: _hover ? const [Color(0xFF34D399), Color(0xFF10B981)] : const [Color(0xFF22C58B), Color(0xFF059669)])
+                      colors: _hover ? [Color.lerp(C.emerald, Colors.white, 0.18)!, C.emerald500] : [C.emerald, C.emerald600])
                   : null,
               color: on ? null : C.w(0.1),
-              border: Border(top: BorderSide(color: on ? C.w(0.35) : Colors.transparent)),
+              border: Border(top: BorderSide(color: on ? const Color(0x80FFFFFF) : Colors.transparent)),
               boxShadow: on ? [BoxShadow(color: C.emerald.withValues(alpha: _hover ? 0.45 : 0.28), blurRadius: _hover ? 22 : 14, offset: const Offset(0, 4))] : null,
             ),
             child: Row(mainAxisSize: MainAxisSize.min, mainAxisAlignment: MainAxisAlignment.center, children: [
-              if (widget.icon != null) ...[Icon(widget.icon, size: widget.big ? 19 : 16, color: on ? const Color(0xFF04120C) : C.w(0.4)), const SizedBox(width: 8)],
+              if (widget.icon != null) ...[Icon(widget.icon, size: widget.big ? 19 : 16, color: on ? C.onAccent : C.w(0.4)), const SizedBox(width: 8)],
               Text(widget.label,
-                  style: TextStyle(fontSize: widget.big ? 17 : 14, fontWeight: FontWeight.w700, color: on ? const Color(0xFF04120C) : C.w(0.4))),
+                  style: TextStyle(fontSize: widget.big ? 17 : 14, fontWeight: FontWeight.w700, color: on ? C.onAccent : C.w(0.4))),
             ]),
           ),
         ),
@@ -119,15 +169,15 @@ class SoftButton extends StatelessWidget {
     return Opacity(
       opacity: on ? 1 : 0.5,
       child: Material(
-        color: selected ? C.emerald500.withValues(alpha: 0.2) : C.w(0.1),
+        color: selected ? C.emerald500.withValues(alpha: 0.22) : (Skin.now.light ? const Color(0xD9FFFFFF) : C.w(0.1)),
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(big ? 12 : 8),
-          side: BorderSide(color: selected ? C.emerald : (big ? C.w(0.15) : Colors.transparent)),
+          borderRadius: BorderRadius.circular(big ? 99 : 10),
+          side: BorderSide(color: selected ? C.emerald : C.w(big ? 0.18 : 0.08)),
         ),
         child: InkWell(
           onTap: onPressed,
           hoverColor: danger ? const Color(0xB3BE123C) : C.w(0.1),
-          borderRadius: BorderRadius.circular(big ? 12 : 8),
+          borderRadius: BorderRadius.circular(big ? 99 : 10),
           child: Padding(
             padding: big ? const EdgeInsets.symmetric(horizontal: 24, vertical: 13) : const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
             child: Row(mainAxisSize: MainAxisSize.min, children: [
@@ -149,7 +199,7 @@ class LinkText extends StatelessWidget {
   @override
   Widget build(BuildContext context) => MouseRegion(
         cursor: SystemMouseCursors.click,
-        child: GestureDetector(onTap: onTap, child: Text(text, style: const TextStyle(fontSize: 13, color: C.emerald300))),
+        child: GestureDetector(onTap: onTap, child: Text(text, style: TextStyle(fontSize: 13, color: C.emerald300))),
       );
 }
 
@@ -259,7 +309,7 @@ class Avatar extends StatelessWidget {
           colors: [HSLColor.fromAHSL(1, h.toDouble(), 0.55, 0.45).toColor(), HSLColor.fromAHSL(1, ((h + 40) % 360).toDouble(), 0.6, 0.25).toColor()],
         ),
       ),
-      child: Text(initial, style: TextStyle(fontSize: size * 0.46, fontWeight: FontWeight.w900, color: C.w(0.9))),
+      child: Text(initial, style: TextStyle(fontSize: size * 0.46, fontWeight: FontWeight.w900, color: const Color(0xE6FFFFFF))),
     );
   }
 }

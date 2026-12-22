@@ -4,10 +4,12 @@
 //   hibari.exe --backend <url>       use a backend that is already running
 //   hibari.exe --page /settings      open on a page (with --shot: screenshot it)
 //   hibari.exe --shot out.png        save a screenshot after loading, then exit
+//   hibari.exe --skin sky            use this theme instead of the one in the settings
 import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -16,6 +18,7 @@ import 'app/api.dart';
 import 'app/app_state.dart';
 import 'app/backend.dart';
 import 'app/prefs.dart';
+import 'app/skin.dart';
 import 'app/theme.dart';
 import 'pages/home.dart';
 import 'pages/drill_page.dart';
@@ -42,7 +45,12 @@ Map<String, String> parseArgs(List<String> args) {
 
 void main(List<String> argv) {
   WidgetsFlutterBinding.ensureInitialized();
-  runApp(HibariApp(args: parseArgs(argv)));
+  final args = parseArgs(argv);
+  if (args['skin'] != null) Skin.now = Skin.byId(args['skin']);
+  LicenseRegistry.addLicense(() async* {
+    yield LicenseEntryWithLineBreaks(const ['Ma Shan Zheng (马善政楷书)'], await rootBundle.loadString('assets/fonts/calls-OFL.txt'));
+  });
+  runApp(HibariApp(args: args));
 }
 
 class HibariApp extends StatefulWidget {
@@ -62,13 +70,29 @@ class _HibariAppState extends State<HibariApp> {
   void initState() {
     super.initState();
     _life = AppLifecycleListener(onExitRequested: _onExit);
+    App.settings.addListener(_applySkin);
     _boot();
   }
 
   @override
   void dispose() {
+    App.settings.removeListener(_applySkin);
     _life.dispose();
     super.dispose();
+  }
+
+  /// Switch to the theme in the settings. Colours are read from `Skin.now` everywhere, const
+  /// widgets included, so every element rebuilds; pages keep their state.
+  void _applySkin() {
+    final next = Skin.byId(widget.args['skin'] ?? App.settings.value?.skin);
+    if (next == Skin.now) return;
+    setState(() => Skin.now = next);
+    void rebuild(Element e) {
+      e.markNeedsBuild();
+      e.visitChildren(rebuild);
+    }
+
+    context.visitChildElements(rebuild);
   }
 
   Future<ui.AppExitResponse> _onExit() async {
@@ -156,17 +180,17 @@ class _Splash extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-        decoration: const BoxDecoration(
-          gradient: RadialGradient(radius: 1.2, colors: [Color(0xFF173A2B), Color(0xFF0B1310)]),
+        decoration: BoxDecoration(
+          gradient: RadialGradient(radius: 1.2, colors: [Skin.now.page.first, Skin.now.page.last]),
         ),
         alignment: Alignment.center,
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           const Text('雲雀', style: TextStyle(fontSize: 44, fontWeight: FontWeight.w900, letterSpacing: 8)),
           const SizedBox(height: 4),
-          const Text('Hibari', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: C.emerald300, letterSpacing: 2)),
+          Text('Hibari', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: C.emerald300, letterSpacing: 2)),
           const SizedBox(height: 32),
           if (error == null) ...[
-            const SizedBox(width: 28, height: 28, child: CircularProgressIndicator(strokeWidth: 2.5, color: C.emerald)),
+            SizedBox(width: 28, height: 28, child: CircularProgressIndicator(strokeWidth: 2.5, color: C.emerald)),
             const SizedBox(height: 16),
             Text('正在启动后端、加载 AI 模型…', style: TextStyle(fontSize: 14, color: C.w(0.6))),
           ] else ...[

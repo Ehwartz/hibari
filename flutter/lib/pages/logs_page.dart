@@ -132,7 +132,7 @@ class _LogsPageState extends State<LogsPage> {
                 message: g.autoplay == 'full' ? '整局由 AI 代打' : '部分决策由 AI 代打',
                 child: Tag(g.autoplay == 'full' ? '代打' : '部分代打',
                     color: g.autoplay == 'full' ? const Color(0x4DF59E0B) : null,
-                    textColor: g.autoplay == 'full' ? const Color(0xFFFDE68A) : null),
+                    textColor: g.autoplay == 'full' ? C.gold : null),
               ),
             ],
           ]),
@@ -153,7 +153,7 @@ class _LogsPageState extends State<LogsPage> {
               ? Tooltip(
                   message: '一致 ${r.matches}/${r.decisions}，恶手 ${r.bad} 处',
                   child: Tag('✓ 一致率 ${r.rate == null ? '—' : '${(r.rate! * 100).toStringAsFixed(1)}%'}',
-                      color: const Color(0x66047857), textColor: C.white),
+                      color: C.emerald600.withValues(alpha: 0.4), textColor: C.white),
                 )
               : g.finished
                   ? SoftButton(label: _reviewing.contains(g.id) ? '复盘中…' : '复盘', onPressed: _reviewing.contains(g.id) ? null : () => _review(g.id))

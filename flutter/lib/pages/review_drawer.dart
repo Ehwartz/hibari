@@ -79,8 +79,8 @@ class _ReviewDrawerState extends State<ReviewDrawer> {
       width: 340,
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: const Color(0xF206100B),
-        boxShadow: [BoxShadow(color: C.b(0.45), blurRadius: 32, offset: const Offset(-14, 0))],
+        color: C.panel.withValues(alpha: 0.97),
+        boxShadow: [BoxShadow(color: C.shadow(0.45), blurRadius: 32, offset: const Offset(-14, 0))],
       ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
@@ -171,18 +171,18 @@ class _Row extends StatelessWidget {
           borderRadius: BorderRadius.circular(6),
           hoverColor: C.w(0.1),
           child: Container(
-            decoration: current ? const BoxDecoration(border: Border(left: BorderSide(color: C.emerald, width: 2))) : null,
+            decoration: current ? BoxDecoration(border: Border(left: BorderSide(color: C.emerald, width: 2))) : null,
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
             child: Row(children: [
               SizedBox(width: 92, child: Text(at, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: C.w(0.55)))),
               Text('你 ', style: const TextStyle(fontSize: 12.5)),
               MoveLabel(d.actual),
               Text('  →  ', style: TextStyle(fontSize: 12.5, color: C.w(0.3))),
-              const Text('AI ', style: TextStyle(fontSize: 12.5, color: Color(0xFFFDE68A))),
-              MoveLabel(d.best, color: const Color(0xFFFDE68A)),
+              Text('AI ', style: TextStyle(fontSize: 12.5, color: C.gold)),
+              MoveLabel(d.best, color: C.gold),
               const Spacer(),
               Text('−${d.gap.toStringAsFixed(2)}',
-                  style: TextStyle(fontSize: 12.5, color: d.bad ? C.rose : C.amber, fontFeatures: tabular)),
+                  style: TextStyle(fontSize: 12.5, color: d.bad ? C.rose : C.gold, fontFeatures: tabular)),
             ]),
           ),
         ),

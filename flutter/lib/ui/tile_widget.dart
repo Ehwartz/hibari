@@ -1,71 +1,85 @@
-// A single tile as a widget (for pages, not the table): ivory face with the art, the
-// ivory and orange layers showing below, a contact shadow. Same look as table_view.dart.
-
+// A single tile as a widget (for pages, not the table): the table's tile (tile_paint.dart).
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../app/skin.dart';
+import '../table/tile_paint.dart';
 import '../table/tiles.dart';
 
-class TileWidget extends StatelessWidget {
+class TileWidget extends StatefulWidget {
   const TileWidget(this.tile, {super.key, this.width = 40, this.back = false});
   final String tile;
   final double width;
   final bool back; // also for a hidden tile ('?')
 
   @override
-  Widget build(BuildContext context) {
-    final back = this.back || tile == '?';
-    final h = width * 1.36;
-    final d = width * 0.16;
-    final r = BorderRadius.circular(width * 0.13);
-    final path = back ? null : 'assets/tiles/${faceFile(tile)}.svg';
-    return SizedBox(
-      width: width,
-      height: h + d,
-      child: Stack(children: [
-        Positioned(
-          top: d,
-          left: 0,
-          right: 0,
-          height: h,
-          child: Container(
-            decoration: BoxDecoration(
-              color: const Color(0xFFB9661C),
-              borderRadius: r,
-              boxShadow: const [BoxShadow(color: Color(0x66000000), blurRadius: 6, offset: Offset(1, 3))],
-            ),
-          ),
-        ),
-        Positioned(
-          top: d * 0.55,
-          left: 0,
-          right: 0,
-          height: h,
-          child: Container(decoration: BoxDecoration(color: const Color(0xFFE2D3AD), borderRadius: r)),
-        ),
-        Positioned(
-          top: 0,
-          left: 0,
-          right: 0,
-          height: h,
-          child: Container(
-            decoration: BoxDecoration(
-              borderRadius: r,
-              gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: back
-                    ? const [Color(0xFFEBA155), Color(0xFFC8711F)]
-                    : const [Color(0xFFFFFDF7), Color(0xFFFBF6EA), Color(0xFFEEE4CC)],
-              ),
-              border: const Border(top: BorderSide(color: Color(0x66FFFFFF))),
-            ),
-            child: path == null
-                ? null
-                : Center(child: SvgPicture.asset(path, width: width * 0.98, height: width * 0.98 * 4 / 3)),
-          ),
-        ),
-      ]),
-    );
+  State<TileWidget> createState() => _TileWidgetState();
+}
+
+/// The art as vector pictures, loaded once per tile.
+final _pictures = <String, Future<PictureInfo>>{};
+final _loaded = <String, PictureInfo>{};
+
+class _TileWidgetState extends State<TileWidget> {
+  bool get _back => widget.back || widget.tile == '?';
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
   }
+
+  @override
+  void didUpdateWidget(TileWidget old) {
+    super.didUpdateWidget(old);
+    if (old.tile != widget.tile || old.back != widget.back) _load();
+  }
+
+  void _load() {
+    if (_back) return;
+    final f = faceFile(widget.tile);
+    if (_loaded.containsKey(f)) return;
+    (_pictures[f] ??= vg.loadPicture(SvgAssetLoader('assets/tiles/$f.svg'), null)).then((p) {
+      _loaded[f] = p;
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => CustomPaint(
+        size: Size(widget.width, widget.width * 1.52),
+        painter: _Painter(widget.width, _back, _back ? null : _loaded[faceFile(widget.tile)]),
+      );
+}
+
+class _Painter extends CustomPainter {
+  _Painter(this.width, this.back, this.art);
+  final double width;
+  final bool back;
+  final PictureInfo? art;
+  final skin = Skin.now;
+
+  @override
+  void paint(Canvas c, Size size) => paintTile(
+        c,
+        at: Offset(width / 2, width * 0.84),
+        size: Size(width, width * 1.36),
+        angle: 0,
+        d: width * 0.16,
+        above: true,
+        u: width,
+        back: back,
+        art: art == null
+            ? null
+            : (c, r) {
+                c.save();
+                c.translate(r.left, r.top);
+                c.scale(r.width / art!.size.width, r.height / art!.size.height);
+                c.drawPicture(art!.picture);
+                c.restore();
+              },
+      );
+
+  @override
+  bool shouldRepaint(_Painter old) => old.skin != skin || old.width != width || old.back != back || old.art != art;
 }

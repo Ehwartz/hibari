@@ -411,8 +411,8 @@ class _ReplayPageState extends State<ReplayPage> {
                     value: current,
                     isDense: true,
                     focusColor: Colors.transparent,
-                    dropdownColor: const Color(0xFF13241C),
-                    style: const TextStyle(fontSize: 13, color: C.white),
+                    dropdownColor: C.panel,
+                    style: TextStyle(fontSize: 13, color: C.white),
                     items: [for (final k in _kyokus) DropdownMenuItem(value: k.index, child: Text(k.label))],
                     onChanged: (v) {
                       if (v != null) {
@@ -531,7 +531,7 @@ class _Pill extends StatelessWidget {
   final VoidCallback onTap;
   @override
   Widget build(BuildContext context) => Material(
-        color: on ? C.emerald600 : const Color(0x80047857),
+        color: on ? C.emerald600 : C.emerald600.withValues(alpha: 0.5),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6), side: BorderSide(color: on ? C.emerald300 : Colors.transparent)),
         child: InkWell(
           onTap: onTap,
@@ -565,7 +565,7 @@ class _Check extends StatelessWidget {
               borderRadius: BorderRadius.circular(4),
               border: Border.all(color: on ? C.emerald : C.w(0.4), width: 1.5),
             ),
-            child: on ? const Icon(Icons.check, size: 12, color: Color(0xFF04120C)) : null,
+            child: on ? Icon(Icons.check, size: 12, color: C.onAccent) : null,
           ),
           const SizedBox(width: 6),
           Text(label, style: const TextStyle(fontSize: 13)),
@@ -587,7 +587,7 @@ class _ReviewButton extends StatelessWidget {
     final p = progress;
     final frac = p != null && p.$2 > 0 ? p.$1 / p.$2 : 0.03;
     return Material(
-      color: const Color(0xB3047857),
+      color: C.emerald600.withValues(alpha: 0.7),
       borderRadius: BorderRadius.circular(6),
       child: InkWell(
         onTap: reviewing ? null : onRun,
@@ -698,7 +698,7 @@ class _HintPanel extends StatelessWidget {
     return Container(
       width: 220,
       padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(color: C.b(0.45), borderRadius: BorderRadius.circular(12), border: Border.all(color: C.w(0.06))),
+      decoration: glassPanel(),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
         Text(title, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: C.w(0.85))),
         const SizedBox(height: 8),
@@ -716,7 +716,7 @@ class _HintPanel extends StatelessWidget {
                   SizedBox(
                     width: 40,
                     child: Text(callName(e.key) ?? '打',
-                        style: TextStyle(fontSize: 13, fontWeight: i == 0 ? FontWeight.w700 : FontWeight.w400, color: i == 0 ? C.amber : C.w(0.75))),
+                        style: TextStyle(fontSize: 13, fontWeight: i == 0 ? FontWeight.w700 : FontWeight.w400, color: i == 0 ? C.gold : C.w(0.75))),
                   ),
                   if (callName(e.key) == null) TileWidget(e.key, width: 20),
                   if (e.key == d!.actual) ...[
@@ -724,7 +724,7 @@ class _HintPanel extends StatelessWidget {
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 4),
                       decoration: BoxDecoration(color: C.white, borderRadius: BorderRadius.circular(3)),
-                      child: const Text('你', style: TextStyle(fontSize: 11, height: 1.4, fontWeight: FontWeight.w700, color: Colors.black)),
+                      child: Text('你', style: TextStyle(fontSize: 11, height: 1.4, fontWeight: FontWeight.w700, color: C.panel)),
                     ),
                   ],
                   const Spacer(),
@@ -738,7 +738,7 @@ class _HintPanel extends StatelessWidget {
                     value: e.value.clamp(0.02, 1.0),
                     minHeight: 4,
                     backgroundColor: C.w(0.1),
-                    color: i == 0 ? const Color(0xFFFCD34D) : C.w(0.4),
+                    color: i == 0 ? C.gold : C.w(0.4),
                   ),
                 ),
               ]),
@@ -752,10 +752,10 @@ Widget _panel(Widget child, {double width = 340}) => Container(
       width: width,
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: const Color(0xE608100D),
+        color: C.panel.withValues(alpha: 0.95),
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: C.w(0.1)),
-        boxShadow: [BoxShadow(color: C.b(0.5), blurRadius: 30, offset: const Offset(0, 12))],
+        boxShadow: [BoxShadow(color: C.shadow(0.5), blurRadius: 30, offset: const Offset(0, 12))],
       ),
       child: child,
     );
@@ -784,7 +784,7 @@ class _ResultPanel extends StatelessWidget {
       if (rows.isNotEmpty) rows.add(const SizedBox(height: 12));
       rows.add(Text(names[a], overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700)));
       rows.add(_line(a == tg ? '自摸' : '荣和 · 放铳 ${names[tg]}', '', 14, C.w(0.65)));
-      rows.add(_line('$han 番 $fu 符', limitName(han, fu, yaku.any((y) => yakuman.contains(y.name))), 17, C.amber, bold: true));
+      rows.add(_line('$han 番 $fu 符', limitName(han, fu, yaku.any((y) => yakuman.contains(y.name))), 17, C.gold, bold: true));
       for (final y in yaku.where((y) => y.han > 0)) {
         rows.add(_line(yakuCn[y.name] ?? y.name, '${y.han} 番', 14, C.w(0.8)));
       }
@@ -836,7 +836,7 @@ class _EndPanel extends StatelessWidget {
     final s = App.settings.value;
     return _FadeIn(
       child: _panel(
-        width: 380,
+        width: 340,
         Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
           const Text('终局', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700)),
           const SizedBox(height: 10),

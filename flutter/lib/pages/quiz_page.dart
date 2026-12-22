@@ -137,7 +137,7 @@ class _WaitQuizPageState extends State<WaitQuizPage> {
                 const SizedBox(width: 12),
                 LinkText('不知道，看答案', onTap: _submit),
               ] else ...[
-                Text(_ok ? '正确' : '不对', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: _ok ? C.emerald300 : const Color(0xFFFDA4AF))),
+                Text(_ok ? '正确' : '不对', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: _ok ? C.emerald300 : C.rose)),
                 const SizedBox(width: 12),
                 Text('听 ${_waits.length} 种：', style: TextStyle(fontSize: 14, color: C.w(0.75))),
                 for (final w in _waits) Padding(padding: const EdgeInsets.only(left: 4), child: TileWidget(w, width: 24)),
@@ -334,7 +334,7 @@ class _ScoreQuizPageState extends State<ScoreQuizPage> {
     });
   }
 
-  Widget _mark(bool good) => Text(good ? ' ✓' : ' ✗', style: TextStyle(fontWeight: FontWeight.w700, color: good ? C.emerald300 : const Color(0xFFFDA4AF)));
+  Widget _mark(bool good) => Text(good ? ' ✓' : ' ✗', style: TextStyle(fontWeight: FontWeight.w700, color: good ? C.emerald300 : C.rose));
 
   InputDecoration get _field => InputDecoration(
         isDense: true,
@@ -344,7 +344,7 @@ class _ScoreQuizPageState extends State<ScoreQuizPage> {
         hintStyle: TextStyle(color: C.w(0.35)),
         contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 11),
         border: OutlineInputBorder(borderRadius: BorderRadius.circular(6), borderSide: BorderSide.none),
-        focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(6), borderSide: const BorderSide(color: C.emerald, width: 2)),
+        focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(6), borderSide: BorderSide(color: C.emerald, width: 2)),
       );
 
   Widget _select(int? value, List<int> options, String unit, ValueChanged<int?> set) => Container(
@@ -357,8 +357,8 @@ class _ScoreQuizPageState extends State<ScoreQuizPage> {
             value: value,
             isExpanded: true,
             hint: Text('—', style: TextStyle(color: C.w(0.5))),
-            dropdownColor: const Color(0xFF13241C),
-            style: const TextStyle(fontSize: 14, color: C.white),
+            dropdownColor: C.panel,
+            style: TextStyle(fontSize: 14, color: C.white),
             items: [for (final o in options) DropdownMenuItem(value: o, child: Text('$o $unit'))],
             onChanged: _shown ? null : set,
           ),
@@ -415,7 +415,7 @@ class _ScoreQuizPageState extends State<ScoreQuizPage> {
             for (final t in q['hand'] as List) Padding(padding: const EdgeInsets.only(right: 4), child: TileWidget('$t', width: 50)),
             const SizedBox(width: 16),
             Column(children: [
-              Text(tsumo ? '自摸' : '荣和', style: const TextStyle(fontSize: 11, color: Color(0xFFFCD34D))),
+              Text(tsumo ? '自摸' : '荣和', style: TextStyle(fontSize: 11, color: C.gold)),
               const SizedBox(height: 4),
               Container(
                 decoration: BoxDecoration(borderRadius: BorderRadius.circular(6), boxShadow: [BoxShadow(color: C.amber.withValues(alpha: 0.6), blurRadius: 12)]),
@@ -478,7 +478,7 @@ class _ScoreQuizPageState extends State<ScoreQuizPage> {
         HCard(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
-              Text(_ok ? '正确' : '不对', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: _ok ? C.emerald300 : const Color(0xFFFDA4AF))),
+              Text(_ok ? '正确' : '不对', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: _ok ? C.emerald300 : C.rose)),
               const SizedBox(width: 12),
               Text(
                   '${a['han']} 番${_needFu ? ' ${a['fu']} 符' : ''} ${limitName((a['han'] as num).toInt(), (a['fu'] as num).toInt(), false)}',
@@ -486,7 +486,7 @@ class _ScoreQuizPageState extends State<ScoreQuizPage> {
               const SizedBox(width: 12),
               Text(
                 tsumo ? (oya ? '${pay['all']} 点 ALL（合计 ${a['total']}）' : '${pay['ko']} / ${pay['oya']} 点（合计 ${a['total']}）') : '${pay['ron']} 点',
-                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: Color(0xFFFCD34D)),
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: C.gold),
               ),
             ]),
             const SizedBox(height: 16),

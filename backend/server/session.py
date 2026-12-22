@@ -57,6 +57,12 @@ def _key(action: dict) -> str:
     return json.dumps({k: v for k, v in action.items() if k != "meta"}, sort_keys=True)
 
 
+def _beaten_by_ron(legal: list[dict], others: dict[int, Any]) -> bool:
+    """Another player wins on the tile the human could only call: nothing they pick would count,
+    so they are not asked. If they could win too, they are (double ron, sanchahou)."""
+    return any(a and a.get("type") == "hora" for a in others.values()) and all(a["type"] != "hora" for a in legal)
+
+
 class GameSession:
     def __init__(
         self,
@@ -194,8 +200,8 @@ class GameSession:
                 actions = {s: outs[s] for s in need if s != me}
 
                 msg: dict = {"type": "event", "event": mask_event(ev, me)}
-                if me in need:
-                    legal = legal_actions(self.game._refs[me], need[me], self.game.state, me, ev)
+                legal = legal_actions(self.game._refs[me], need[me], self.game.state, me, ev) if me in need else []
+                if legal and not _beaten_by_ron(legal, actions):
                     auto = autopilot_action(legal, shadow_out, self.auto_temp, self.rng)
                     if self.autoplay:
                         await self._send(msg)

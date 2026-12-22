@@ -127,8 +127,9 @@ class SettingsIn(BaseModel):
     auto_temp: float = Field(default=0.0, ge=0, le=2)
     sound_tiles: float = Field(default=0.7, ge=0, le=1)
     sound_voice: float = Field(default=0.8, ge=0, le=1)
-    felt: str = Field(default="green", max_length=32)
-    background: str = Field(default="dark", max_length=32)
+    skin: str = Field(default="sakura", max_length=32)
+    felt: str = Field(default="theme", max_length=32)
+    background: str = Field(default="theme", max_length=32)
 
 
 def _settings_out(s: storage.Settings) -> dict:

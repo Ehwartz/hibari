@@ -79,7 +79,7 @@ class _NewGamePageState extends State<NewGamePage> {
             const SizedBox(height: 20),
             Text.rich(TextSpan(style: TextStyle(fontSize: 13, color: C.w(0.6)), children: [
               const TextSpan(text: '昵称：'),
-              TextSpan(text: s.playerName, style: const TextStyle(color: C.white)),
+              TextSpan(text: s.playerName, style: TextStyle(color: C.white)),
               const TextSpan(text: '（在「用户」中修改）'),
             ])),
             const SizedBox(height: 4),
@@ -192,7 +192,7 @@ class _BatchCardState extends State<BatchCard> {
                       borderRadius: BorderRadius.circular(6),
                       child: Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                        child: Text(lengthName(l), style: TextStyle(fontSize: 13, color: _length == l ? C.white : C.w(0.65))),
+                        child: Text(lengthName(l), style: TextStyle(fontSize: 13, color: _length == l ? Colors.white : C.w(0.65))),
                       ),
                     ),
                   ),

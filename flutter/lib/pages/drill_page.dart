@@ -40,7 +40,7 @@ class PracticeTabs extends StatelessWidget {
                 borderRadius: BorderRadius.circular(6),
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                  child: Text(label, style: TextStyle(fontSize: 13, color: route == current ? C.white : C.w(0.65))),
+                  child: Text(label, style: TextStyle(fontSize: 13, color: route == current ? Colors.white : C.w(0.65))),
                 ),
               ),
             ),
@@ -87,7 +87,7 @@ class DrillBank {
   final int mastered;
 }
 
-const _filters = [
+final _filters = [
   ('all', '全部', '所有和 AI 不一致的打牌'),
   ('bad', '恶手', '你当时的选择 AI 只给了不到 5%'),
   ('wrong', '错题', '练习中答错过、还没连续答对的题'),
@@ -103,10 +103,10 @@ bool _matches(DrillItem d, String f, int mastered) => switch (f) {
       _ => true,
     };
 
-const _gradeText = {
+Map<String, (String, Color)> get _gradeText => {
   'best': ('正解', C.emerald300),
   'good': ('也可以', Color(0xFF7DD3FC)),
-  'miss': ('失误', Color(0xFFFDA4AF)),
+  'miss': ('失误', C.rose),
 };
 
 /// An action label as a small tile, or as text (立直 / 杠 / …), with its probability.
@@ -237,7 +237,7 @@ class _DrillPageState extends State<DrillPage> {
             Expanded(
               child: Text.rich(TextSpan(style: TextStyle(fontSize: 14, color: C.w(0.75)), children: [
                 const TextSpan(text: '还有 '),
-                TextSpan(text: '${b.unreviewed.length}', style: const TextStyle(fontWeight: FontWeight.w700, color: C.white)),
+                TextSpan(text: '${b.unreviewed.length}', style: TextStyle(fontWeight: FontWeight.w700, color: C.white)),
                 const TextSpan(text: ' 局你自己打的对局没有复盘，复盘后才会出题（每局几秒）。'),
               ])),
             ),
@@ -320,9 +320,9 @@ class _DrillPageState extends State<DrillPage> {
                 Text(formatDate(d.startedAt), style: TextStyle(fontSize: 13, color: C.w(0.6))),
                 Row(children: [
                   Text('${d.kyoku} · 第 ${d.turn} 巡', style: const TextStyle(fontSize: 13)),
-                  if (d.riichi) ...[const SizedBox(width: 6), const Tag('立直中', color: Color(0x99881337))],
+                  if (d.riichi) ...[const SizedBox(width: 6), const Tag('立直中', color: Color(0xCC9F1239), textColor: Color(0xFFFFE4E6))],
                 ]),
-                LabelChip(d.actual, prob: d.actualProb, color: d.actualProb < 0.05 ? const Color(0xFFFDA4AF) : null),
+                LabelChip(d.actual, prob: d.actualProb, color: d.actualProb < 0.05 ? C.rose : null),
                 LabelChip(d.best, prob: d.bestProb),
                 d.result == null
                     ? Text('—', style: TextStyle(fontSize: 13, color: C.w(0.6)))
@@ -330,7 +330,7 @@ class _DrillPageState extends State<DrillPage> {
                         Text('${d.correct}/${d.attempts}', style: TextStyle(fontSize: 13, color: C.w(0.6), fontFeatures: tabular)),
                         const SizedBox(width: 6),
                         d.streak >= b.mastered
-                            ? const Text('已掌握', style: TextStyle(fontSize: 13, color: C.emerald300))
+                            ? Text('已掌握', style: TextStyle(fontSize: 13, color: C.emerald300))
                             : Text(_gradeText[d.result!['last']]?.$1 ?? '',
                                 style: TextStyle(fontSize: 13, color: _gradeText[d.result!['last']]?.$2)),
                       ]),
@@ -342,7 +342,7 @@ class _DrillPageState extends State<DrillPage> {
     ]);
   }
 
-  static final _head = TextStyle(fontSize: 13, color: C.w(0.45));
+  static TextStyle get _head => TextStyle(fontSize: 13, color: C.w(0.45));
 
   Widget _row(List<Widget> c, {bool line = false}) => Container(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
@@ -632,7 +632,7 @@ class _DrillRunPageState extends State<DrillRunPage> {
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text.rich(TextSpan(style: const TextStyle(fontSize: 15), children: [
             TextSpan(text: '本组 ${queue.length} 题，答对 '),
-            TextSpan(text: '${count('best') + count('good')}', style: const TextStyle(fontWeight: FontWeight.w700, color: C.emerald300)),
+            TextSpan(text: '${count('best') + count('good')}', style: TextStyle(fontWeight: FontWeight.w700, color: C.emerald300)),
             TextSpan(text: ' 题（正解 ${count('best')}，可以 ${count('good')}，失误 ${count('miss')}${grades.contains(null) ? '，跳过 ${grades.where((g) => g == null).length}' : ''}）'),
           ])),
           const SizedBox(height: 16),

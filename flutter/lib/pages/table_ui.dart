@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../app/api.dart';
 import '../app/prefs.dart';
+import '../app/skin.dart';
 import '../app/theme.dart';
 import '../table/aids.dart';
 import '../table/describe.dart' show callName;
@@ -15,6 +16,7 @@ import '../table/state.dart';
 import '../table/table_view.dart';
 import '../table/tiles.dart';
 import '../ui/tile_widget.dart';
+import '../ui/widgets.dart';
 
 // -- header bits ----------------------------------------------------------------------------------
 
@@ -31,7 +33,7 @@ class HeaderPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final w = Material(
-      color: color ?? (on ? C.emerald600 : C.w(0.1)),
+      color: color ?? (on ? C.emerald600 : (Skin.now.light ? const Color(0xE6FFFFFF) : C.w(0.1))),
       borderRadius: BorderRadius.circular(99),
       child: InkWell(
         onTap: onTap,
@@ -39,27 +41,12 @@ class HeaderPill extends StatelessWidget {
         hoverColor: C.w(0.1),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
-          child: child ?? Text(label, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: textColor)),
+          child: child ?? Text(label, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: textColor ?? (on || color != null ? Colors.white : null))),
         ),
       ),
     );
     return tip == null ? w : Tooltip(message: tip!, child: w);
   }
-}
-
-class _Switch extends StatelessWidget {
-  const _Switch(this.on);
-  final bool on;
-  @override
-  Widget build(BuildContext context) => AnimatedContainer(
-        duration: const Duration(milliseconds: 150),
-        width: 32,
-        height: 18,
-        padding: const EdgeInsets.all(2),
-        alignment: on ? Alignment.centerRight : Alignment.centerLeft,
-        decoration: BoxDecoration(color: on ? C.emerald500 : C.w(0.2), borderRadius: BorderRadius.circular(99)),
-        child: Container(width: 14, height: 14, decoration: const BoxDecoration(color: C.white, shape: BoxShape.circle)),
-      );
 }
 
 /// A row of the 辅助 menu: a label and a switch.
@@ -83,7 +70,7 @@ class AidMenu extends StatelessWidget {
           final count = rows.where((r) => r.on).length;
           return MenuAnchor(
             style: MenuStyle(
-              backgroundColor: const WidgetStatePropertyAll(Color(0xFF13241C)),
+              backgroundColor: WidgetStatePropertyAll(C.panel),
               shape: WidgetStatePropertyAll(RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: BorderSide(color: C.w(0.15)))),
               padding: const WidgetStatePropertyAll(EdgeInsets.all(6)),
             ),
@@ -106,7 +93,7 @@ class AidMenu extends StatelessWidget {
                   constraints: const BoxConstraints(minWidth: 18),
                   padding: const EdgeInsets.symmetric(horizontal: 4),
                   decoration: BoxDecoration(color: C.emerald, borderRadius: BorderRadius.circular(99)),
-                  child: Text('$count', textAlign: TextAlign.center, style: const TextStyle(fontSize: 11, color: Colors.black)),
+                  child: Text('$count', textAlign: TextAlign.center, style: TextStyle(fontSize: 11, color: C.onAccent)),
                 ),
                 const SizedBox(width: 4),
                 Text('▾', style: TextStyle(fontSize: 12, color: C.w(0.6))),
@@ -139,7 +126,7 @@ class _AidItemState extends State<_AidItem> {
           child: Row(children: [
             Text(widget.row.label, style: const TextStyle(fontSize: 13)),
             const Spacer(),
-            _Switch(_on),
+            MiniSwitch(_on),
           ]),
         ),
       );
@@ -192,7 +179,7 @@ class HintPanel extends StatelessWidget {
   Widget build(BuildContext context) => Container(
         width: 220,
         padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(color: C.b(0.45), borderRadius: BorderRadius.circular(12), border: Border.all(color: C.w(0.06))),
+        decoration: glassPanel(),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
           Text(title, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: C.w(0.85))),
           const SizedBox(height: 8),
@@ -210,7 +197,7 @@ class HintPanel extends StatelessWidget {
                     SizedBox(
                       width: 40,
                       child: Text(r.verb,
-                          style: TextStyle(fontSize: 13, fontWeight: i == 0 ? FontWeight.w700 : FontWeight.w400, color: i == 0 ? C.amber : C.w(0.75))),
+                          style: TextStyle(fontSize: 13, fontWeight: i == 0 ? FontWeight.w700 : FontWeight.w400, color: i == 0 ? C.gold : C.w(0.75))),
                     ),
                     for (final t in r.tiles.take(4)) Padding(padding: const EdgeInsets.only(right: 1), child: TileWidget(t, width: 20)),
                     if (r.yours) ...[
@@ -218,7 +205,7 @@ class HintPanel extends StatelessWidget {
                       Container(
                         padding: const EdgeInsets.symmetric(horizontal: 4),
                         decoration: BoxDecoration(color: C.white, borderRadius: BorderRadius.circular(3)),
-                        child: const Text('你', style: TextStyle(fontSize: 11, height: 1.4, fontWeight: FontWeight.w700, color: Colors.black)),
+                        child: Text('你', style: TextStyle(fontSize: 11, height: 1.4, fontWeight: FontWeight.w700, color: C.panel)),
                       ),
                     ],
                     const Spacer(),
@@ -231,7 +218,7 @@ class HintPanel extends StatelessWidget {
                       value: r.prob.clamp(0.02, 1.0),
                       minHeight: 4,
                       backgroundColor: C.w(0.1),
-                      color: i == 0 ? const Color(0xFFFCD34D) : C.w(0.4),
+                      color: i == 0 ? C.gold : C.w(0.4),
                     ),
                   ),
                 ]),
@@ -251,7 +238,7 @@ class UkeireDialog extends StatefulWidget {
   final ValueListenable<TableState> state;
 
   static void show(BuildContext context, ValueListenable<TableState> state) =>
-      showDialog(context: context, barrierColor: C.b(0.45), builder: (_) => UkeireDialog(state: state));
+      showDialog(context: context, barrierColor: C.shadow(0.45), builder: (_) => UkeireDialog(state: state));
 
   @override
   State<UkeireDialog> createState() => _UkeireDialogState();
@@ -305,7 +292,7 @@ class _UkeireDialogState extends State<UkeireDialog> {
     final best = r?.options.firstOrNull;
     final hand = widget.state.value.concealed(widget.state.value.human);
     return Dialog(
-      backgroundColor: const Color(0xFF11201A),
+      backgroundColor: C.panel,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: BorderSide(color: C.w(0.15))),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 760, maxHeight: 640),
@@ -322,7 +309,7 @@ class _UkeireDialogState extends State<UkeireDialog> {
           ),
           Flexible(
             child: _error != null
-                ? Padding(padding: const EdgeInsets.all(24), child: Text('分析失败：$_error', style: const TextStyle(color: C.rose)))
+                ? Padding(padding: const EdgeInsets.all(24), child: Text('分析失败：$_error', style: TextStyle(color: C.rose)))
                 : r == null
                     ? Padding(
                         padding: const EdgeInsets.all(24),
@@ -354,12 +341,12 @@ class _UkeireDialogState extends State<UkeireDialog> {
                                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                                     Row(children: [
                                       Text(_shantenText(o.shanten),
-                                          style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: o.shanten <= 0 ? C.amber : C.white)),
+                                          style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: o.shanten <= 0 ? C.gold : C.white)),
                                       const SizedBox(width: 12),
                                       Text('进张 ${o.tiles.length} 种 ${o.total} 枚', style: const TextStyle(fontSize: 14, fontFeatures: tabular)),
                                       if (top && i == 0 && r.discard) ...[
                                         const SizedBox(width: 10),
-                                        const Text('最多进张', style: TextStyle(fontSize: 12, color: C.emerald300)),
+                                        Text('最多进张', style: TextStyle(fontSize: 12, color: C.emerald300)),
                                       ],
                                     ]),
                                     const SizedBox(height: 8),

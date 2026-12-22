@@ -68,7 +68,7 @@ class _UserPageState extends State<UserPage> with SettingsEditor {
                         },
                       ),
                       const SizedBox(width: 12),
-                      if (saved) const Text('已保存 ✓', style: TextStyle(fontSize: 13, color: C.emerald300)),
+                      if (saved) Text('已保存 ✓', style: TextStyle(fontSize: 13, color: C.emerald300)),
                     ]),
                   ],
                 ]),

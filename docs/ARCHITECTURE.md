@@ -272,7 +272,10 @@ class Agent(Protocol):
   shadow Mortal in the human's seat for hints, run in `asyncio.to_thread`.
   When the human may act, the message carries `actions` (from
   `legal_actions`) and `hint`; the reply must be one of those actions,
-  anything else gets a non-fatal `error`. Bots get a simulated thinking time
+  anything else gets a non-fatal `error`. If another player wins on a tile
+  the human could only chi / pon / kan, the human is not asked: ron comes
+  first whatever they pick. If they could win too, they are asked, with no
+  sign of the other win. Bots get a simulated thinking time
   (`think`, default uniform 1–3 s) before their
   decisions take effect. Passing on a call is instant, so a pause never
   reveals a possible call; a forced tsumogiri after riichi takes 0.3–1 s. Every message is kept in
@@ -553,7 +556,13 @@ and its Chrome `--app` launcher in December 2026 (§10).
   top corners free. A card per player (framed avatar, name below; 庄 / 立直
   tags, gold on their turn) sits beside each hand; the dora indicators
   and the auto switches are top left, the AI panel on the right, and the
-  call buttons above the right half of your hand.
+  call buttons together above the right end of your hand, right of the right
+  player's row, sized to the strip between a full river and your hand
+  (`FrontHud.callScale`), several ways to chi in a picker above their button: brushed characters over
+  ink, each call a stroke of its own (`ink_shapes.dart`: 吃 a hook, 碰 two
+  crossing strokes, 杠 four, 立直 one long line, 自摸 a circle, 荣和 a
+  splash, 跳过 a flick), in Ma Shan Zheng (`assets/fonts/calls.ttf`, OFL, cut to the
+  characters used; add new ones there as noted in `pubspec.yaml`).
 - **Pages**: `lib/pages/` (主页, 对局 and the game page, 牌谱 and the replay,
   练习: 何切 / 听牌 / 点数, 数据, 设置, 用户), in a sidebar shell
   (`lib/ui/shell.dart`). Routes are paths such as `/replay/<id>?frame=<n>`,
@@ -591,8 +600,15 @@ source of truth**.
   `background.*`). `PUT /api/assets/{name}` takes a raw image body (png /
   jpeg / webp, ≤ 8 MB). The app has already center-cropped avatars to
   1:1 at 256 px and scaled other images to ≤ 1920 px. Versions are kept in
-  `settings.assets` for cache busting. `settings.felt` / `background` are a
-  preset key or `custom`. The presets are in `flutter/lib/app/theme.dart`.
+  `settings.assets` for cache busting. `settings.felt` / `background` are
+  `theme` (the theme's own), a preset key or `custom`. The presets are in
+  `flutter/lib/app/theme.dart`. Settings saved before themes existed (no
+  `skin`) read the old defaults `green` / `dark` as `theme`.
+- Themes: `settings.skin` is `sakura` (default), `sky` (light), `coral` or
+  `onyx`; colours, motifs and tile backs are in `flutter/lib/app/skin.dart`.
+  Pages take colours from `C` (`theme.dart`), which reads `Skin.now`, so do
+  not keep them in statics: a theme switch rebuilds every element. Tiles on
+  the table and on pages share `flutter/lib/table/tile_paint.dart`.
 - API: `GET/PUT /api/settings`, `GET /api/logs`, `GET /api/logs/{id}`
   (events), `DELETE /api/logs/{id}`, `POST /api/stats {game_ids?}`,
   `GET /api/drills`, `POST /api/drills/answer`, `DELETE /api/drills/results`.
@@ -612,6 +628,7 @@ and `GET /api/logs/{id}/review`.
   a point where the human had a decision. Its probabilities are
   softmax(Q / 0.3) over the legal actions, the same scale as the hint panel
   and bot temperature.
+- A chance to call a tile that another player won on is not a decision.
 - The actual action is the human's next action event after the decision
   (skipping `dora`, `reach_accepted` and other players' `hora`), or `none`
   if they passed. Labels follow Mortal's action space: tiles incl.

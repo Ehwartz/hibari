@@ -39,7 +39,14 @@ flutter:
   assets:
     - assets/tiles/
     - assets/logo/
+    - assets/fonts/calls-OFL.txt
     - assets/voice/human/
     - assets/voice/ai1/
     - assets/voice/ai2/
     - assets/voice/ai3/
+  fonts:
+    # Ma Shan Zheng (OFL), cut to the call buttons' characters: 吃碰杠立直自摸荣和跳过九种牌
+    # (pyftsubset MaShanZheng-Regular.ttf --text=... --layout-features=''); add new ones there
+    - family: Calls
+      fonts:
+        - asset: assets/fonts/calls.ttf

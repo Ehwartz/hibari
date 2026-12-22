@@ -128,7 +128,7 @@ class _UpdateCardState extends State<UpdateCard> {
                       }),
             ),
         ]),
-        if (found != null && !newer) const Padding(padding: EdgeInsets.only(top: 12), child: Text('已是最新版本。', style: TextStyle(fontSize: 13, color: C.emerald300))),
+        if (found != null && !newer) Padding(padding: EdgeInsets.only(top: 12), child: Text('已是最新版本。', style: TextStyle(fontSize: 13, color: C.emerald300))),
         if (newer) ...[
           const SizedBox(height: 12),
           Text(git ? '远端有 ${found!['behind']} 个新提交' : '新版本 v${found!['latest']}', style: TextStyle(fontSize: 13, color: C.w(0.85))),
@@ -153,8 +153,8 @@ class _UpdateCardState extends State<UpdateCard> {
         ],
         if (ready) Padding(padding: const EdgeInsets.only(top: 12), child: Text('v${_status?['version']} 已下载。重启后完成更新。', style: TextStyle(fontSize: 13, color: C.w(0.7)))),
         if (_note != null) _pre(_note!),
-        if (_status?['phase'] == 'error') Padding(padding: const EdgeInsets.only(top: 12), child: Text('下载失败：${_status!['error']}', style: const TextStyle(fontSize: 13, color: C.rose))),
-        if (_error != null) Padding(padding: const EdgeInsets.only(top: 12), child: Text(_error!, style: const TextStyle(fontSize: 13, color: C.rose))),
+        if (_status?['phase'] == 'error') Padding(padding: const EdgeInsets.only(top: 12), child: Text('下载失败：${_status!['error']}', style: TextStyle(fontSize: 13, color: C.rose))),
+        if (_error != null) Padding(padding: const EdgeInsets.only(top: 12), child: Text(_error!, style: TextStyle(fontSize: 13, color: C.rose))),
       ]),
     );
   }

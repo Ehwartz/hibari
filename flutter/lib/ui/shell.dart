@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../app/api.dart';
 import '../app/app_state.dart';
+import '../app/skin.dart';
 import '../app/theme.dart';
 import 'widgets.dart';
 
@@ -35,13 +36,20 @@ class PageBackground extends StatelessWidget {
         valueListenable: App.settings,
         builder: (context, s, _) {
           final img = s?.background == 'custom' ? App.assetUrl(s, 'background') : null;
-          final color = backgrounds[s?.background ?? 'dark']?.$2 ?? backgrounds['dark']!.$2;
+          final preset = s?.background ?? 'theme';
+          if (img == null && !backgrounds.containsKey(preset)) {
+            return Stack(fit: StackFit.expand, children: [
+              RepaintBoundary(child: CustomPaint(painter: BackdropPainter(Skin.now))),
+              child,
+            ]);
+          }
+          final color = backgroundColor(preset);
           return DecoratedBox(
             decoration: BoxDecoration(
               color: color,
               image: img == null
                   ? null
-                  : DecorationImage(image: NetworkImage(img), fit: BoxFit.cover, colorFilter: ColorFilter.mode(C.b(0.55), BlendMode.darken)),
+                  : DecorationImage(image: NetworkImage(img), fit: BoxFit.cover, colorFilter: ColorFilter.mode(C.b(0.55), Skin.now.light ? BlendMode.srcOver : BlendMode.darken)),
             ),
             child: child,
           );
@@ -167,7 +175,7 @@ class _Brand extends StatelessWidget {
                 Row(crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
                   const Text('雲雀', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w900, letterSpacing: 3.6)),
                   const SizedBox(width: 6),
-                  const Text('Hibari', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: C.emerald300, letterSpacing: 0.6)),
+                  Text('Hibari', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: C.emerald300, letterSpacing: 0.6)),
                 ]),
                 Text('AI 麻雀训练场', style: TextStyle(fontSize: 12, color: C.w(0.5), letterSpacing: 0.4)),
               ]),
@@ -202,8 +210,10 @@ class _NavButtonState extends State<_NavButton> {
             duration: const Duration(milliseconds: 150),
             height: 44,
             decoration: BoxDecoration(
-              color: on ? C.emerald500.withValues(alpha: 0.13) : (_hover ? C.w(0.06) : Colors.transparent),
-              borderRadius: BorderRadius.circular(8),
+              gradient: LinearGradient(colors: on
+                  ? [C.emerald500.withValues(alpha: 0.34), C.emerald500.withValues(alpha: 0.06)]
+                  : [C.w(_hover ? 0.07 : 0), C.w(_hover ? 0.03 : 0)]),
+              borderRadius: BorderRadius.circular(12),
             ),
             child: Stack(alignment: Alignment.centerLeft, children: [
               // the current page: a lit bar on the left edge

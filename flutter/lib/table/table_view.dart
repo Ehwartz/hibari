@@ -8,32 +8,53 @@ import 'dart:ui' as ui;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
+import '../app/skin.dart';
 import 'aids.dart';
 import 'layout.dart';
 import 'state.dart';
+import 'tile_paint.dart';
 import 'tiles.dart';
 
-const emerald = Color(0xFF34D399);
+const emerald = Color(0xFF34D399); // tenpai marks
 const amber = Color(0xFFFBBF24);
 const font = 'Microsoft YaHei UI';
 const fontFallback = ['Microsoft YaHei', 'PingFang SC', 'Noto Sans SC'];
 
 /// Face art per tile, rasterised from the bundled assets/tiles/*.svg.
 class Faces {
-  final images = <String, ui.Image>{};
+  final images = <String, ui.Image>{}; // large, for tiles in motion
+  final _pictures = <String, PictureInfo>{};
+  final _sized = <(String, int), ui.Image>{};
   ui.Image? grain;
+
+  /// The art drawn at exactly `width` device pixels: sharp and smooth, no resampling.
+  ui.Image sized(String t, int width) => _sized[(t, width)] ??= () {
+        if (_sized.length > 400) {
+          for (final i in _sized.values) {
+            i.dispose();
+          }
+          _sized.clear();
+        }
+        return _raster(_pictures[t]!, width, (width * 4 / 3).round());
+      }();
+
+  static ui.Image _raster(PictureInfo p, int iw, int ih) {
+    final rec = ui.PictureRecorder();
+    Canvas(rec)
+      ..scale(iw / p.size.width, ih / p.size.height)
+      ..drawPicture(p.picture);
+    final pic = rec.endRecording();
+    final img = pic.toImageSync(iw, ih);
+    pic.dispose();
+    return img;
+  }
 
   static Future<Faces> load() async {
     final f = Faces();
     for (final t in allTiles) {
       final info = await vg.loadPicture(SvgAssetLoader('assets/tiles/${faceFile(t)}.svg'), null);
-      const iw = 240, ih = 320;
-      final rec = ui.PictureRecorder();
-      Canvas(rec)
-        ..scale(iw / info.size.width, ih / info.size.height)
-        ..drawPicture(info.picture);
-      f.images[t] = await rec.endRecording().toImage(iw, ih);
-      info.picture.dispose();
+      f._pictures[t] = info;
+      f.images[t] = _raster(info, 240, 320);
     }
     f.grain = await _noise(256);
     return f;
@@ -196,6 +217,83 @@ double feltHalfWidth(Size size, TableDecor decor) {
   return decor.wideFelt ? math.max(feltHalf, (size.width / 2 - 14) / px - rim) : feltHalf;
 }
 
+/// The cloth and its frame: painted once, under the tiles.
+class ClothPainter extends CustomPainter {
+  ClothPainter(this.decor, this.grain);
+  final skin = Skin.now;
+  final TableDecor decor;
+  final ui.Image? grain;
+
+  @override
+  void paint(Canvas c, Size size) {
+    final g = tableGeometry(size, decor);
+    final px = g.px;
+    final halfW = feltHalfWidth(size, decor);
+    c.save();
+    c.translate(g.origin.dx, g.origin.dy);
+    const rimW = rim * 0.62; // the frame is slimmer than the space kept for it
+    final inner = feltHalf * px, low = (decor.front ? frontExtra : 0) * px;
+    final innerW = halfW * px;
+    final feltR = Rect.fromLTRB(-innerW, -inner, innerW, inner + low).inflate((rim - rimW) * px);
+    final felt = RRect.fromRectAndRadius(feltR, Radius.circular(0.9 * px));
+    final frame = RRect.fromRectAndRadius(feltR.inflate(rimW * px), Radius.circular(1.5 * px));
+    c.drawRRect(frame.shift(Offset(0, 0.4 * px)), Paint()
+      ..color = Color.fromRGBO(0, 0, 0, skin.light ? 0.28 : 0.7)
+      ..maskFilter = MaskFilter.blur(BlurStyle.normal, 0.9 * px));
+    c.drawRRect(frame, Paint()..shader = ui.Gradient.linear(frame.outerRect.topLeft, frame.outerRect.bottomRight, skin.rim, const [0, 0.35, 0.7, 1]));
+    // light along the frame's upper edge, a fine inlay around the cloth
+    c.drawRRect(frame.deflate(0.05 * px), Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 0.07 * px
+      ..shader = ui.Gradient.linear(frame.outerRect.topCenter, frame.outerRect.bottomCenter, [const Color(0x80FFFFFF), const Color(0x0DFFFFFF)]));
+    c.drawRRect(felt.inflate(0.2 * px), Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 0.07 * px
+      ..color = skin.rimLine.withValues(alpha: 0.75));
+
+    c.save();
+    c.clipRRect(felt);
+    final (centre, edgeC) = decor.felt;
+    c.drawRect(feltR, Paint()
+      ..shader = ui.Gradient.radial(Offset(0, -2 * px), math.max(inner, innerW) * 1.25,
+          [Color.lerp(centre, const Color(0xFFFFFFFF), 0.13)!, centre, Color.lerp(centre, edgeC, 0.6)!, edgeC], const [0, 0.3, 0.68, 1]));
+    final img = decor.feltImage;
+    if (img != null) {
+      // the picture covers the cloth, cropped to its shape, a little darkened so tiles stand out
+      final iw = img.width.toDouble(), ih = img.height.toDouble();
+      final aspect = feltR.width / feltR.height;
+      final sw = math.min(iw, ih * aspect), sh = sw / aspect;
+      c.drawImageRect(img, Rect.fromLTWH((iw - sw) / 2, (ih - sh) / 2, sw, sh), feltR, Paint()..filterQuality = FilterQuality.medium);
+      c.drawRect(feltR, Paint()..shader = ui.Gradient.radial(Offset.zero, inner * 1.4, [const Color(0x33000000), const Color(0x99000000)]));
+    } else {
+      paintMotif(c, feltR, skin.motif, const Color(0xFFFFFFFF), skin.light ? 0.10 : 0.05, 2.1 * px, seed: 11);
+      // a printed line inside the cloth's edge
+      c.drawRRect(felt.deflate(0.42 * px), Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 0.045 * px
+        ..color = skin.rimLine.withValues(alpha: 0.28));
+    }
+    if (grain != null) {
+      c.drawRect(feltR, Paint()
+        ..shader = ImageShader(grain!, TileMode.repeated, TileMode.repeated, Matrix4.identity().storage)
+        ..blendMode = BlendMode.overlay
+        ..color = const Color(0x0DFFFFFF));
+    }
+    // the frame's shade on the cloth
+    c.drawRRect(felt.inflate(0.3 * px), Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 0.7 * px
+      ..color = Color.fromRGBO(0, 0, 0, skin.light ? 0.3 : 0.55)
+      ..maskFilter = MaskFilter.blur(BlurStyle.normal, 0.4 * px));
+    c.restore();
+    c.restore();
+  }
+
+  @override
+  bool shouldRepaint(ClothPainter old) =>
+      old.skin != skin || old.decor.felt != decor.felt || old.decor.feltImage != decor.feltImage || old.decor.wideFelt != decor.wideFelt || old.decor.front != decor.front || old.grain != grain;
+}
+
 class TablePainter extends CustomPainter {
   TablePainter({
     required this.st,
@@ -205,12 +303,16 @@ class TablePainter extends CustomPainter {
     required Listenable repaint,
     this.decor = const TableDecor(),
     this.hover,
-    this.drag,
+    this.raise = const {},
+    this.dpr = 1,
+    required this.drag,
     this.gaps = false,
   }) : super(repaint: repaint);
   final bool gaps; // mouse on the console: the others' scores as the gap to yours
-  final int? hover; // your tile under the mouse: lifted
-  final ({int id, double x, int insert})? drag; // your tile being dragged (x in tile units), and where it would go
+  final int? hover; // your tile under the mouse
+  final Map<int, double> raise; // how far each tile has risen under the mouse, 0-1 (eased by the widget)
+  final double dpr;
+  final ({int id, Offset at, int to})? Function() drag; // your tile in the hand of the mouse: its centre (tile units), and the slot it would take
   final TableState Function() st;
   final Map<int, Sprite> sprites;
   final Faces faces;
@@ -218,16 +320,13 @@ class TablePainter extends CustomPainter {
   final TableDecor decor;
 
   late double px;
-  double _halfW = feltHalf;
 
   @override
   void paint(Canvas c, Size size) {
     final g = tableGeometry(size, decor);
     px = g.px;
-    _halfW = feltHalfWidth(size, decor);
     c.save();
     c.translate(g.origin.dx, g.origin.dy);
-    _table(c);
     _console(c);
     final s = st();
     for (var i = s.dora.length; !decor.doraPanel && i < 5; i++) {
@@ -235,7 +334,7 @@ class TablePainter extends CustomPainter {
     }
     final t = now();
     final ids = {for (final e in sprites.entries) e.value: e.key};
-    final dragging = drag;
+    final dragging = drag();
     // A fixed drawing order: the tile being dragged and lifted tiles on top, then back to front,
     // left to right, by id. Neighbours overlap (side, shadow), and List.sort is not stable: with
     // the row alone, tiles of one row swapped order from frame to frame and their seams flickered
@@ -259,12 +358,12 @@ class TablePainter extends CustomPainter {
       final id = ids[sp]!;
       var pl = sp.at(t);
       if (dragging != null && id == dragging.id) {
-        pl = Place(Offset(dragging.x, pl.p.dy - 0.5), pl.angle, pl.look, pl.scale);
-      } else if (id == hover && !sp.busy(t)) {
-        pl = Place(pl.p - const Offset(0, 0.32), pl.angle, pl.look, pl.scale);
+        pl = Place(dragging.at, 0, Look.own, pl.scale * 1.05);
       }
+      final up = dragging?.id == id ? 0.0 : (raise[id] ?? 0);
+      if (up > 0) pl = Place(pl.p - Offset(0, 0.36 * up), pl.angle, pl.look, pl.scale);
       final face = pl.look == Look.up || pl.look == Look.own;
-      _tile(c, pl, sp.name, lift: sp.lift(t), opacity: sp.spawn ? sp.progress(t) : 1, dim: decor.dim.contains(id));
+      _tile(c, pl, sp.name, lift: sp.lift(t), hover: dragging?.id == id ? 1.8 : up, still: !sp.busy(t) && dragging?.id != id, opacity: sp.spawn ? sp.progress(t) : 1, dim: decor.dim.contains(id));
       if (sp.busy(t)) continue;
       if (face && same != null && sp.name != '?' && kind(sp.name) == same) _tint(c, pl, const Color(0x4DFBBF24));
       if (decor.glow.contains(id)) _outline(c, pl, amber, glow: true);
@@ -275,69 +374,9 @@ class TablePainter extends CustomPainter {
       final risk = decor.risks[id];
       if (risk != null) _riskBars(c, pl, risk);
     }
-    if (dragging != null) _insertMarker(c, s, dragging.insert);
     _ownWaitsBox(c, s);
     if (hover != null && decor.tileWaits[hover] != null) _hoverWaits(c, hover!, decor.tileWaits[hover]!);
     _seatWaits(c, s);
-    c.restore();
-  }
-
-  // -- the table ----------------------------------------------------------------------
-
-  void _table(Canvas c) {
-    final outer = (feltHalf + rim) * px;
-    final inner = feltHalf * px;
-    final low = (decor.front ? frontExtra : 0) * px; // the cloth's near edge reaches further
-    final outerW = (_halfW + rim) * px, innerW = _halfW * px;
-    final rimR = RRect.fromRectAndRadius(Rect.fromLTRB(-outerW, -outer, outerW, outer + low), Radius.circular(0.9 * px));
-    c.drawRRect(rimR.shift(Offset(0, 0.5 * px)), Paint()
-      ..color = const Color(0xCC000000)
-      ..maskFilter = MaskFilter.blur(BlurStyle.normal, 1.2 * px));
-    c.drawRRect(rimR, Paint()
-      ..shader = ui.Gradient.linear(Offset(-outerW, -outer), Offset(outerW, outer),
-          [const Color(0xFF6B4A33), const Color(0xFF3A281B), const Color(0xFF2A1A10), const Color(0xFF4A3322)], [0, 0.35, 0.7, 1]));
-    // a highlight along the rim's top edge
-    c.drawRRect(rimR.deflate(0.08 * px), Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 0.08 * px
-      ..color = const Color(0x22FFFFFF));
-    final felt = RRect.fromRectAndRadius(Rect.fromLTRB(-innerW, -inner, innerW, inner + low), Radius.circular(0.35 * px));
-    final (centre, edgeC) = decor.felt;
-    c.drawRRect(felt, Paint()
-      ..shader = ui.Gradient.radial(Offset(0, -1.5 * px), math.max(inner, innerW) * 1.45,
-          [Color.lerp(centre, const Color(0xFFFFFFFF), 0.04)!, Color.lerp(centre, edgeC, 0.45)!, edgeC], [0, 0.55, 1]));
-    final img = decor.feltImage;
-    if (img != null) {
-      // the picture covers the cloth (cropped to a square), a little darkened so tiles stand out
-      final iw = img.width.toDouble(), ih = img.height.toDouble();
-      // cropped to the cloth's shape
-      final aspect = innerW / (inner + low / 2);
-      final sw = math.min(iw, ih * aspect), sh = sw / aspect;
-      c.save();
-      c.clipRRect(felt);
-      c.drawImageRect(img, Rect.fromLTWH((iw - sw) / 2, (ih - sh) / 2, sw, sh), felt.outerRect, Paint()..filterQuality = FilterQuality.medium);
-      c.drawRect(felt.outerRect, Paint()
-        ..shader = ui.Gradient.radial(Offset.zero, inner * 1.4, [const Color(0x33000000), const Color(0x99000000)]));
-      c.restore();
-    }
-    final grain = faces.grain;
-    if (grain != null) {
-      c.save();
-      c.clipRRect(felt);
-      c.drawRect(felt.outerRect, Paint()
-        ..shader = ImageShader(grain, TileMode.repeated, TileMode.repeated, Matrix4.identity().storage)
-        ..blendMode = BlendMode.overlay
-        ..color = const Color(0x14FFFFFF));
-      c.restore();
-    }
-    // the groove where cloth meets wood
-    c.save();
-    c.clipRRect(felt);
-    c.drawRRect(felt.inflate(0.3 * px), Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 0.6 * px
-      ..color = const Color(0x99000000)
-      ..maskFilter = MaskFilter.blur(BlurStyle.normal, 0.35 * px));
     c.restore();
   }
 
@@ -349,11 +388,11 @@ class TablePainter extends CustomPainter {
       ..color = const Color(0xAA000000)
       ..maskFilter = MaskFilter.blur(BlurStyle.normal, 0.5 * px));
     c.drawRRect(box, Paint()
-      ..shader = ui.Gradient.linear(Offset(0, -half), Offset(0, half), [const Color(0xFF1B2823), const Color(0xFF0A110E)]));
+      ..shader = ui.Gradient.linear(Offset(0, -half), Offset(0, half), Skin.now.console));
     c.drawRRect(box.deflate(0.5), Paint()
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 1
-      ..color = const Color(0x24FFFFFF));
+      ..strokeWidth = 0.05 * px
+      ..color = Skin.now.rimLine.withValues(alpha: 0.45));
     for (var seat = 0; seat < 4; seat++) {
       final rel = (seat - s.human + 4) % 4;
       c.save();
@@ -363,17 +402,20 @@ class TablePainter extends CustomPainter {
           Rect.fromCenter(center: Offset(0, (consoleHalf - 0.28) * px), width: 4.4 * px, height: 0.09 * px), Radius.circular(0.05 * px));
       if (on) {
         c.drawRRect(strip, Paint()
-          ..color = emerald.withValues(alpha: 0.8)
+          ..color = Skin.now.accent.withValues(alpha: 0.8)
           ..maskFilter = MaskFilter.blur(BlurStyle.normal, 0.25 * px));
       }
-      c.drawRRect(strip, Paint()..color = on ? emerald : const Color(0xFF22322C));
+      c.drawRRect(strip, Paint()..color = on ? Skin.now.accent : const Color(0x1AFFFFFF));
       final d = s.scores[seat] - s.scores[s.human];
       final gap = gaps && seat != s.human;
       _text(c, '${windName[s.seatWind(seat)]}  ${gap ? '${d > 0 ? '+' : ''}$d' : s.scores[seat]}', Offset(0, (consoleHalf - 0.8) * px),
           0.52 * px, gap ? (d > 0 ? const Color(0xFFFDA4AF) : const Color(0xFF6EE7B7)) : (seat == s.oya ? amber : const Color(0xE6FFFFFF)),
           bold: true);
-      _text(c, _clip(s.names[seat], 14), Offset(0, (consoleHalf + 0.36) * px), 0.32 * px,
-          seat == s.human ? const Color(0xFF6EE7B7) : const Color(0xB3FFFFFF));
+      // with the front row, names are under the avatars
+      if (!decor.front) {
+        _text(c, _clip(s.names[seat], 14), Offset(0, (consoleHalf + 0.36) * px), 0.32 * px,
+          seat == s.human && !Skin.now.light ? Skin.now.accentSoft : const Color(0xCCFFFFFF));
+      }
       if (s.seats[seat].stick) {
         final y = (consoleHalf - 1.42) * px;
         final stick = RRect.fromRectAndRadius(Rect.fromCenter(center: Offset(0, y), width: 2.6 * px, height: 0.2 * px), Radius.circular(0.08 * px));
@@ -405,13 +447,19 @@ class TablePainter extends CustomPainter {
       _text(c, '×$n', Offset(x + 0.62 * px, y), 0.36 * px, const Color(0xCCFFFFFF), bold: true);
     }
     final pill = RRect.fromRectAndRadius(Rect.fromCenter(center: Offset(0, 1.35 * px), width: 2.0 * px, height: 0.62 * px), Radius.circular(0.31 * px));
-    c.drawRRect(pill, Paint()..color = const Color(0x3334D399));
-    _text(c, '余 ${s.tilesLeft}', Offset(0, 1.35 * px), 0.36 * px, const Color(0xFF6EE7B7), bold: true);
+    c.drawRRect(pill, Paint()..color = Skin.now.accent.withValues(alpha: 0.2));
+    _text(c, '余 ${s.tilesLeft}', Offset(0, 1.35 * px), 0.36 * px, Color.lerp(Skin.now.accent, const Color(0xFFFFFFFF), 0.4)!, bold: true);
   }
 
   Rect _rectOf(Place pl) {
     final k = pl.scale;
     return Rect.fromCenter(center: Offset(pl.p.dx * px, pl.p.dy * px), width: w * px * k, height: h * px * k);
+  }
+
+  /// The face, and for your standing hand the top side above it.
+  Rect _boxOf(Place pl) {
+    final r = _rectOf(pl);
+    return sideAbove(pl.look) ? Rect.fromLTRB(r.left, r.top - sideDepth(pl.look) * px * pl.scale, r.right, r.bottom) : r;
   }
 
   void _tint(Canvas c, Place pl, Color color) {
@@ -425,7 +473,7 @@ class TablePainter extends CustomPainter {
   }
 
   void _outline(Canvas c, Place pl, Color color, {bool glow = false, bool under = false}) {
-    final r = _rectOf(pl);
+    final r = _boxOf(pl);
     if (under) {
       // a bar under the tile
       final bar = RRect.fromRectAndRadius(Rect.fromLTWH(r.left + 0.12 * px, _below(pl) + 0.05 * px, r.width - 0.24 * px, 0.1 * px), Radius.circular(0.05 * px));
@@ -462,7 +510,7 @@ class TablePainter extends CustomPainter {
   }
 
   /// The bottom of a tile as seen: its face and the side showing below it.
-  double _below(Place pl) => _rectOf(pl).bottom + sideDepth(pl.look) * px * pl.scale;
+  double _below(Place pl) => _rectOf(pl).bottom + (sideAbove(pl.look) ? 0 : sideDepth(pl.look) * px * pl.scale);
 
   /// 铳率: one bar per opponent under your tile, as long as the risk (full at riskFull).
   void _riskBars(Canvas c, Place pl, List<double> risk) {
@@ -479,25 +527,14 @@ class TablePainter extends CustomPainter {
     }
   }
 
-  void _insertMarker(Canvas c, TableState s, int insert) {
-    final seat = s.seats[s.human];
-    final ids = seat.hand;
-    if (ids.isEmpty) return;
-    final sp = sprites[insert < ids.length ? ids[insert] : ids.last];
-    if (sp == null) return;
-    final r = _rectOf(sp.to);
-    final x = insert < ids.length ? r.left - 0.04 * px : r.right + 0.04 * px;
-    c.drawRRect(RRect.fromLTRBR(x - 0.05 * px, r.top, x + 0.05 * px, r.bottom, Radius.circular(0.05 * px)), Paint()..color = const Color(0xFFFCD34D));
-  }
-
   /// A row of small tiles with the copies left, in a dark box (green ring; red when furiten).
-  void _waitsBox(Canvas c, Offset anchor, List<Wait> waits, {bool furiten = false, String? label, bool alignLeft = false, Set<int> dim = const {}}) {
+  void _waitsBox(Canvas c, Offset anchor, List<Wait> waits, {bool furiten = false, String? label, bool alignLeft = false, bool alignRight = false, Set<int> dim = const {}}) {
     const tw = 0.62;
     final n = waits.length;
     final labelW = label == null ? 0.0 : 0.62;
     final bw = (0.3 + labelW + n * (tw + 0.12) + 0.18) * px;
     final bh = 1.5 * px;
-    final left = alignLeft ? anchor.dx : anchor.dx - bw / 2;
+    final left = alignLeft ? anchor.dx : (alignRight ? anchor.dx - bw : anchor.dx - bw / 2);
     final box = RRect.fromRectAndRadius(Rect.fromLTWH(left, anchor.dy - bh, bw, bh), Radius.circular(0.18 * px));
     c.drawRRect(box.shift(Offset(0, 0.08 * px)), Paint()
       ..color = const Color(0x99000000)
@@ -527,7 +564,7 @@ class TablePainter extends CustomPainter {
     if (seat.hand.isEmpty) return;
     final first = sprites[seat.hand.first];
     if (first == null) return;
-    final r = _rectOf(first.to);
+    final r = _boxOf(first.to);
     if (waits != null && waits.isNotEmpty) {
       _waitsBox(c, Offset(r.left, r.top - 0.55 * px), waits, furiten: decor.ownFuriten, label: decor.ownFuriten ? '振' : '听', alignLeft: true);
     }
@@ -536,7 +573,7 @@ class TablePainter extends CustomPainter {
   void _hoverWaits(Canvas c, int id, (List<Wait>, bool) w) {
     final sp = sprites[id];
     if (sp == null || w.$1.isEmpty) return;
-    final r = _rectOf(sp.to);
+    final r = _boxOf(sp.to);
     _waitsBox(c, Offset(r.center.dx, r.top - 0.75 * px), w.$1, furiten: w.$2, label: w.$2 ? '振' : '听');
   }
 
@@ -545,8 +582,9 @@ class TablePainter extends CustomPainter {
       final w = decor.seatWaits[seat];
       if (w == null || seat == s.human) continue;
       final rel = (seat - s.human + 4) % 4;
-      final anchor = toTable(rel, const Offset(7.6, 8.4)) * px;
-      _waitsBox(c, anchor + Offset(0, 0.75 * px), w.waits, furiten: w.furiten, label: w.furiten ? '振' : '听', dim: w.noRon);
+      // beside a side player's row, growing toward the centre so it never covers their melds
+      final anchor = toTable(rel, Offset(7.6, rel.isOdd ? handZ - h / 2 - 0.2 : 8.4)) * px;
+      _waitsBox(c, anchor + Offset(0, 0.75 * px), w.waits, alignLeft: rel == 3, alignRight: rel == 1, furiten: w.furiten, label: w.furiten ? '振' : '听', dim: w.noRon);
     }
   }
 
@@ -556,9 +594,9 @@ class TablePainter extends CustomPainter {
   /// what you discarded tagged 「你」.
   void _note(Canvas c, Place pl, TileNote n) {
     final k = pl.scale;
-    final tw = w * px * k, th = h * px * k;
+    final tw = w * px * k;
     final centre = Offset(pl.p.dx * px, pl.p.dy * px);
-    final rect = Rect.fromCenter(center: centre, width: tw, height: th);
+    final rect = _boxOf(pl);
     if (n.best) {
       final rr = RRect.fromRectAndRadius(rect.inflate(0.04 * px), Radius.circular(0.16 * tw));
       c.drawRRect(rr, Paint()
@@ -597,67 +635,40 @@ class TablePainter extends CustomPainter {
 
   // -- a tile ---------------------------------------------------------------------------
 
-  /// Layers, back to front: the shadow on the cloth, the orange back and the ivory
-  /// side (offset downwards on screen: we look from the viewer's side), then the face.
-  /// A lifted tile is larger and higher, its shadow wider and further away.
-  void _tile(Canvas c, Place pl, String name, {double lift = 0, double opacity = 1, bool dim = false}) {
+  /// A lifted tile is larger and higher, its shadow wider and further away. `hover`: risen
+  /// under the mouse; `still`: at rest, so its art is drawn at its exact size.
+  void _tile(Canvas c, Place pl, String name, {double lift = 0, double hover = 0, bool still = true, double opacity = 1, bool dim = false}) {
     final k = pl.scale * (1 + 0.14 * lift);
     final edge = pl.look == Look.edge;
-    final tw = w * px * k;
-    final th = (edge ? t * 0.9 : h) * px * k;
-    final d = (pl.look == Look.own ? 0.4 : 0.16) * px * k;
-    final r = Radius.circular(0.13 * tw);
-    final rect = Rect.fromCenter(center: Offset.zero, width: tw, height: th);
-    final base = Offset(pl.p.dx * px, pl.p.dy * px);
-    final up = Offset(0, -lift * 0.9 * px);
+    final size = Size(w * px * k, (edge ? t * 0.9 : h) * px * k);
+    final at = Offset(pl.p.dx * px, (pl.p.dy - lift * 0.9) * px);
     if (opacity < 1) c.saveLayer(null, Paint()..color = Color.fromRGBO(0, 0, 0, opacity));
-
-    void layer(Offset at, void Function() draw) {
+    paintTile(
+      c,
+      at: at,
+      size: size,
+      angle: pl.angle,
+      d: sideDepth(pl.look) * px * k,
+      u: px * (pl.look == Look.own ? 1.2 : 1),
+      above: sideAbove(pl.look),
+      back: pl.look == Look.down,
+      edge: edge,
+      lift: math.max(lift, hover * 0.35),
+      art: faces.images[name] == null
+          ? null
+          : (c, r) {
+              final img = still ? faces.sized(name, math.max(1, (r.width * dpr).round())) : faces.images[name]!;
+              c.drawImageRect(img, Rect.fromLTWH(0, 0, img.width.toDouble(), img.height.toDouble()), r, Paint()..filterQuality = still ? FilterQuality.low : FilterQuality.medium);
+            },
+    );
+    if (dim) {
+      final rr = RRect.fromRectAndRadius(Rect.fromLTRB(-size.width / 2, -size.height / 2 - (sideAbove(pl.look) ? sideDepth(pl.look) * px * k : 0), size.width / 2, size.height / 2), Radius.circular(0.145 * size.width));
       c.save();
       c.translate(at.dx, at.dy);
       c.rotate(pl.angle);
-      draw();
+      c.drawRRect(rr, Paint()..color = const Color(0x66000000));
       c.restore();
     }
-
-    final rr = RRect.fromRectAndRadius(rect, r);
-    layer(base + Offset(0.06 * px + lift * 0.3 * px, 0.22 * px + lift * 0.8 * px), () {
-      c.drawRRect(rr.inflate(0.02 * px), Paint()
-        ..color = Color.fromRGBO(0, 0, 0, 0.42 - 0.15 * lift)
-        ..maskFilter = MaskFilter.blur(BlurStyle.normal, 0.1 * px + lift * 0.25 * px));
-    });
-    final down = pl.look == Look.down;
-    layer(base + up + Offset(0, d), () => c.drawRRect(rr, Paint()..color = down ? const Color(0xFFE2D3AD) : const Color(0xFFB9661C)));
-    layer(base + up + Offset(0, d * 0.55), () => c.drawRRect(rr, Paint()..color = down ? const Color(0xFFB9661C) : const Color(0xFFE2D3AD)));
-    layer(base + up, () {
-      if (edge) {
-        // a standing tile from above: its back (toward the centre) orange, its face ivory
-        c.drawRRect(rr, Paint()..color = const Color(0xFFF4EEDD));
-        c.save();
-        c.clipRect(Rect.fromLTRB(rect.left, rect.top, rect.right, rect.top + th * 0.38));
-        c.drawRRect(rr, Paint()..color = const Color(0xFFD9822B));
-        c.restore();
-      } else if (down) {
-        c.drawRRect(rr, Paint()..shader = ui.Gradient.linear(rect.topLeft, rect.bottomRight, [const Color(0xFFEBA155), const Color(0xFFC8711F)]));
-        c.drawRRect(rr.deflate(0.12 * tw), Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 0.03 * tw
-          ..color = const Color(0x40FFF6E5));
-      } else {
-        c.drawRRect(rr, Paint()..shader = ui.Gradient.linear(rect.topLeft, rect.bottomRight, [const Color(0xFFFFFDF7), const Color(0xFFFBF6EA), const Color(0xFFEEE4CC)], [0, 0.5, 1]));
-        final img = faces.images[name];
-        if (img != null) {
-          final fr = Rect.fromCenter(center: Offset.zero, width: tw * 0.98, height: tw * 0.98 * 4 / 3);
-          c.drawImageRect(img, Rect.fromLTWH(0, 0, img.width.toDouble(), img.height.toDouble()), fr, Paint()..filterQuality = FilterQuality.medium);
-        }
-      }
-      if (dim) c.drawRRect(rr, Paint()..color = const Color(0x66000000));
-      // a soft highlight on the upper edge
-      c.drawRRect(rr.deflate(0.5), Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1
-        ..shader = ui.Gradient.linear(rect.topCenter, rect.bottomCenter, [const Color(0x66FFFFFF), const Color(0x00FFFFFF)]));
-    });
     if (opacity < 1) c.restore();
   }
 

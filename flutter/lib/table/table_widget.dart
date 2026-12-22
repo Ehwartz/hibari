@@ -2,12 +2,15 @@
 // Used by the replay page (and later the game page). Owns the ticker and the sprites;
 // the face images are loaded once for the whole app.
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../app/app_state.dart';
+import '../app/skin.dart';
 import '../app/theme.dart';
 import 'layout.dart';
 import 'points.dart';
@@ -27,10 +30,10 @@ class FeltChoice {
 
   static FeltChoice current() {
     final s = App.settings.value;
-    final key = s?.felt ?? 'green';
-    final preset = felts[key] ?? felts['green']!;
+    final key = s?.felt ?? 'theme';
+    final preset = felts[key];
     final url = key == 'custom' ? App.assetUrl(s, 'felt') : null;
-    return FeltChoice((preset.$2, preset.$3), url);
+    return FeltChoice(preset == null ? Skin.now.felt : (preset.$2, preset.$3), url);
   }
 }
 
@@ -93,8 +96,10 @@ class _TableViewState extends State<TableView> with SingleTickerProviderStateMix
   ui.Image? _feltImage;
   String? _feltUrl;
   int? _hover;
+  final _raise = <int, double>{}; // how far each hand tile has risen under the mouse, 0-1
   bool _gaps = false; // mouse on the centre console: 点差
-  ({int id, double x, int insert})? _drag;
+  ({int id, Offset at, int to})? _drag; // the tile picked up: its centre (tile units), the slot it would take
+  ({int id, Offset pos, Offset centre})? _press; // the mouse button went down on this tile
   Size _size = Size.zero;
   String _round = '';
 
@@ -109,7 +114,7 @@ class _TableViewState extends State<TableView> with SingleTickerProviderStateMix
       if (!mounted) return;
       setState(() => _faces = f);
       _round = _roundOf(widget.state);
-      _refresh(animate: false);
+      _relayout();
     }).catchError((Object e) {
       if (mounted) setState(() => _error = '$e');
     });
@@ -154,9 +159,32 @@ class _TableViewState extends State<TableView> with SingleTickerProviderStateMix
     _dirty = true;
   }
 
+  /// Moves the raised tiles a step: up under the mouse, down again elsewhere. True while any moves.
+  bool _easeRaise(double dt) {
+    var moving = false;
+    final pressed = _press?.id;
+    final h = _drag == null ? pressed ?? _hover : null;
+    if (h != null) _raise.putIfAbsent(h, () => 0);
+    for (final id in _raise.keys.toList()) {
+      final to = id == h ? (pressed == null ? 1.0 : 1.5) : 0.0; // held down: a little higher
+      final v = _raise[id]!;
+      if (v == to) {
+        if (to == 0) _raise.remove(id);
+        continue;
+      }
+      // eases out: quick at first, settling; falls a little slower than it rises
+      final n = v + (to - v) * (1 - math.exp(-dt / (to > v ? 0.055 : 0.075)));
+      _raise[id] = (n - to).abs() < 0.004 ? to : n;
+      moving = true;
+    }
+    return moving;
+  }
+
   void _tick(Duration elapsed) {
+    final last = _now;
     _now = elapsed.inMicroseconds / 1e6;
-    final moving = _sprites.values.any((s) => s.busy(_now) || (s.spawn && _now < s.t0 + s.delay + s.dur));
+    final raising = _easeRaise((_now - last).clamp(0.0, 0.05));
+    final moving = raising || _sprites.values.any((s) => s.busy(_now) || (s.spawn && _now < s.t0 + s.delay + s.dur));
     // the frame after the motion ends too: the last frame painted while moving shows the tiles
     // a little short of their places (and without their marks, e.g. the AI hint on a draw)
     final settled = _active && !moving;
@@ -169,9 +197,34 @@ class _TableViewState extends State<TableView> with SingleTickerProviderStateMix
 
   double? _front; // the cloth's half width, for the front row (null: no front row)
 
+  double? _dealt; // when the last deal began
+
+  /// Everything to its place at once: the faces are loaded, or the cloth has a new width.
+  /// The first hand often arrives before the faces: a deal that is still running goes on (from
+  /// its start if nothing of it could be seen yet), it does not jump to its end.
+  void _relayout() {
+    final dealing = {for (final e in _sprites.entries) if (e.value.spawn && (!_seen || e.value.busy(_now))) e.key: e.value};
+    final from = _dealt;
+    final late = from == null ? 0.0 : math.max(0.0, _now - from - widget.dealDelay);
+    _refresh(animate: false);
+    dealing.forEach((id, sp) {
+      if (_sprites[id] != sp) return;
+      sp.drop(sp.t0 + (_seen ? 0 : late), sp.delay);
+    });
+    if (!_seen && from != null) _dealt = from + late;
+    _seen = _faces != null;
+  }
+
+  bool _seen = false; // the table has been on screen: the faces are loaded
+
   void _refresh({required bool animate, bool deal = false}) {
+    if (deal && animate) {
+      _dealt = _now;
+      _sprites.clear(); // also when these tiles were already laid out silently
+    }
     final st = widget.state;
     final targets = compute(st, widget.openHands, doraOnTable: !widget.decor.doraPanel, front: _front);
+    _makeRoom(targets);
     _sprites.removeWhere((id, sp) => !targets.containsKey(id));
     for (final e in _sprites.entries) {
       e.value.name = st.tileName[e.key]!; // a hidden tile turned out to be this one
@@ -210,8 +263,8 @@ class _TableViewState extends State<TableView> with SingleTickerProviderStateMix
       if (sp == null || sp.to.look != Look.own) continue;
       final k = sp.to.scale;
       final c = g.origin + sp.to.p * g.px;
-      // a little taller than the face: the side shows below it, the lift above
-      out.add((id, Rect.fromLTRB(c.dx - w * k * g.px / 2, c.dy - h * k * g.px / 2 - 0.3 * g.px, c.dx + w * k * g.px / 2, c.dy + h * k * g.px / 2 + 0.4 * g.px)));
+      // the whole tile, with its top side and a little more above
+      out.add((id, Rect.fromLTRB(c.dx - w * k * g.px / 2, c.dy - (h / 2 + sideDepth(Look.own)) * k * g.px - 0.1 * g.px, c.dx + w * k * g.px / 2, c.dy + h * k * g.px / 2 + 0.4 * g.px)));
     }
     return out;
   }
@@ -242,52 +295,93 @@ class _TableViewState extends State<TableView> with SingleTickerProviderStateMix
     widget.onHover?.call(id);
   }
 
-  int _insertAt(double x) {
-    final seat = widget.state.seats[widget.state.human];
-    final rects = _handRects().where((e) => seat.hand.contains(e.$1)).toList();
-    var at = 0;
-    for (final (_, r) in rects) {
-      if (x > r.center.dx) at++;
-    }
-    return at;
-  }
+  // -- arranging your hand: pick a tile up, the others make room, let it go ----------------
 
-  void _dragStart(Offset pos) {
-    final id = _hit(pos);
-    final seat = widget.state.seats[widget.state.human];
-    if (id == null || !seat.hand.contains(id)) return;
-    final g = tableGeometry(_size, widget.decor);
-    _drag = (id: id, x: (pos.dx - g.origin.dx) / g.px, insert: _insertAt(pos.dx));
-    _dirty = true;
-  }
+  /// Your hand's slots from left to right (the draw is not one of them).
+  List<Place> _slots(Map<int, Place> targets) => [for (final id in widget.state.seats[widget.state.human].hand) targets[id]!];
 
-  void _dragUpdate(Offset pos) {
+  /// While a tile is held, the others stand as if it were already in its new slot.
+  void _makeRoom(Map<int, Place> targets) {
     final d = _drag;
     if (d == null) return;
-    final g = tableGeometry(_size, widget.decor);
-    _drag = (id: d.id, x: (pos.dx - g.origin.dx) / g.px, insert: _insertAt(pos.dx));
+    final hand = widget.state.seats[widget.state.human].hand;
+    if (!hand.contains(d.id)) {
+      _drag = null; // it left the hand meanwhile
+      return;
+    }
+    final slots = _slots(targets);
+    final order = [...hand]..remove(d.id);
+    order.insert(d.to.clamp(0, order.length), d.id);
+    for (final (i, id) in order.indexed) {
+      targets[id] = slots[i];
+    }
+  }
+
+  void _pointerDown(PointerDownEvent e) {
+    if (e.buttons != kPrimaryButton) return;
+    final id = _hit(e.localPosition);
+    if (id == null || !widget.state.seats[widget.state.human].hand.contains(id)) return;
+    _press = (id: id, pos: e.localPosition, centre: _sprites[id]!.to.p);
     _dirty = true;
   }
 
-  void _dragEnd() {
-    final d = _drag;
+  Offset? _last; // where the mouse was last while dragging
+
+  void _dragMove(Offset pos) {
+    final p = _press;
+    if (p == null) return;
+    final started = _drag == null;
+    // it stays under the mouse where it was gripped, a little above the row
+    final at = p.centre + (pos - p.pos) / tableGeometry(_size, widget.decor).px - const Offset(0, 0.54);
+    final slots = _slots(compute(widget.state, widget.openHands, doraOnTable: !widget.decor.doraPanel, front: _front));
+    var to = 0;
+    for (var i = 1; i < slots.length; i++) {
+      if ((slots[i].p.dx - at.dx).abs() < (slots[to].p.dx - at.dx).abs()) to = i;
+    }
+    final moved = _drag?.to != to;
+    _drag = (id: p.id, at: at, to: to);
+    if (moved) _refresh(animate: true);
+    if (started) setState(() {}); // the cursor
+    _dirty = true;
+  }
+
+  void _dragEnd(Offset? pos) {
+    final d = _drag, p = _press;
+    _press = null;
     _drag = null;
     _dirty = true;
     if (d == null) return;
-    final hand = widget.state.seats[widget.state.human].hand;
-    final from = hand.indexOf(d.id);
-    var to = d.insert > from ? d.insert - 1 : d.insert;
-    to = to.clamp(0, hand.length - 1);
-    if (from >= 0 && to != from) widget.onReorder?.call(from, to);
+    // from where it was let go into its slot
+    final sp = _sprites[d.id];
+    if (sp != null) {
+      final slot = sp.to;
+      _raise.remove(d.id);
+      sp
+        ..from = Place(d.at, 0, slot.look, slot.scale)
+        ..to = Place(d.at, 0, slot.look, slot.scale)
+        ..dur = 0;
+      sp.moveTo(slot, _now);
+      sp.arc = 0;
+    }
+    final from = widget.state.seats[widget.state.human].hand.indexOf(d.id);
+    if (from >= 0 && d.to != from) {
+      widget.onReorder?.call(from, d.to);
+    } else {
+      _refresh(animate: true);
+      // a click with an unsteady hand
+      if (pos != null && p != null && (pos - p.pos).distance < 6) widget.onTileTap?.call(d.id);
+    }
+    setState(() {});
   }
 
   @override
   Widget build(BuildContext context) {
-    if (_error != null) return Center(child: Text(_error!, style: const TextStyle(color: C.rose)));
+    if (_error != null) return Center(child: Text(_error!, style: TextStyle(color: C.rose)));
     final faces = _faces;
     if (faces == null) return const SizedBox.expand();
     final felt = FeltChoice.current();
     final interactive = widget.onTileTap != null || widget.onHover != null || widget.onReorder != null;
+    final decor = widget.decor.copyWith(felt: felt.colors, feltImage: _feltImage);
     final paint = CustomPaint(
       size: Size.infinite,
       painter: TablePainter(
@@ -297,9 +391,11 @@ class _TableViewState extends State<TableView> with SingleTickerProviderStateMix
         now: () => _now,
         repaint: _repaint,
         hover: _hover,
-        drag: _drag,
+        raise: _raise,
+        dpr: MediaQuery.devicePixelRatioOf(context),
+        drag: () => _drag,
         gaps: _gaps,
-        decor: widget.decor.copyWith(felt: felt.colors, feltImage: _feltImage),
+        decor: decor,
       ),
     );
     return LayoutBuilder(builder: (context, box) {
@@ -308,10 +404,11 @@ class _TableViewState extends State<TableView> with SingleTickerProviderStateMix
       final front = widget.decor.front ? feltHalfWidth(_size, widget.decor) : null;
       if (front != _front) {
         _front = front;
-        _refresh(animate: false);
+        _relayout();
       }
       final g = tableGeometry(_size, widget.decor);
       return Stack(children: [
+        Positioned.fill(child: RepaintBoundary(child: CustomPaint(painter: ClothPainter(decor, faces.grain)))),
         Positioned.fill(child: _input(paint, interactive)),
         if (_gaps)
           Positioned(
@@ -328,7 +425,9 @@ class _TableViewState extends State<TableView> with SingleTickerProviderStateMix
       return MouseRegion(onHover: (e) => _setGaps(e.localPosition), onExit: (_) => _setGaps(null), child: paint);
     }
     return MouseRegion(
-        cursor: _hover != null && widget.onTileTap != null ? SystemMouseCursors.click : MouseCursor.defer,
+        cursor: _drag != null
+            ? SystemMouseCursors.grabbing
+            : _hover != null && widget.onTileTap != null ? SystemMouseCursors.click : MouseCursor.defer,
         onHover: (e) {
           _setHover(_hit(e.localPosition));
           _setGaps(e.localPosition);
@@ -337,21 +436,27 @@ class _TableViewState extends State<TableView> with SingleTickerProviderStateMix
           _setHover(null);
           _setGaps(null);
         },
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTapUp: (e) {
-            final id = _hit(e.localPosition);
-            if (id != null) {
-              widget.onTileTap?.call(id);
-            } else {
-              widget.onEmptyTap?.call();
-            }
+        child: Listener(
+          onPointerDown: widget.onReorder == null ? null : _pointerDown,
+          onPointerUp: (_) {
+            if (_drag == null) _press = null;
+            _dirty = true;
           },
-          onHorizontalDragStart: widget.onReorder == null ? null : (e) => _dragStart(e.localPosition),
-          onHorizontalDragUpdate: widget.onReorder == null ? null : (e) => _dragUpdate(e.localPosition),
-          onHorizontalDragEnd: widget.onReorder == null ? null : (_) => _dragEnd(),
-          onHorizontalDragCancel: widget.onReorder == null ? null : () => _dragEnd(),
-          child: paint,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTapUp: (e) {
+              final id = _hit(e.localPosition);
+              if (id != null) {
+                widget.onTileTap?.call(id);
+              } else {
+                widget.onEmptyTap?.call();
+              }
+            },
+            onPanUpdate: widget.onReorder == null ? null : (e) => _dragMove(_last = e.localPosition),
+            onPanEnd: widget.onReorder == null ? null : (_) => _dragEnd(_last),
+            onPanCancel: widget.onReorder == null ? null : () => _dragEnd(null),
+            child: paint,
+          ),
         ),
       );
   }
@@ -375,13 +480,13 @@ class GapPanel extends StatelessWidget {
       width: 300,
       padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
       decoration: BoxDecoration(
-        color: const Color(0xE6000000),
+        color: C.panel.withValues(alpha: 0.95),
         borderRadius: BorderRadius.circular(12),
         border: Border.all(color: C.w(0.15)),
         boxShadow: const [BoxShadow(color: Color(0x99000000), blurRadius: 24, offset: Offset(0, 8))],
       ),
       child: DefaultTextStyle(
-        style: const TextStyle(fontSize: 12.5, color: Colors.white),
+        style: TextStyle(fontSize: 12.5, color: C.white),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
           for (final (i, r) in rows.indexed)
             Container(
@@ -397,7 +502,7 @@ class GapPanel extends StatelessWidget {
                     style: TextStyle(
                       fontWeight: FontWeight.bold,
                       fontFeatures: tabular,
-                      color: r.need != null ? const Color(0xFFFDA4AF) : const Color(0xFF6EE7B7),
+                      color: r.need != null ? C.rose : C.emerald300,
                     ),
                   ),
                 ]),

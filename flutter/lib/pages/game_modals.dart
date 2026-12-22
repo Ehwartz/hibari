@@ -13,6 +13,7 @@ import '../table/aids.dart' show meldNames;
 import '../table/state.dart';
 import '../table/tiles.dart';
 import '../ui/tile_widget.dart';
+import '../ui/widgets.dart';
 
 // -- auto-play (left side) ---------------------------------------------------------------------
 
@@ -32,7 +33,7 @@ class AutoPanel extends StatelessWidget {
         builder: (context, _, _) => Container(
           width: 140,
           padding: const EdgeInsets.all(8),
-          decoration: BoxDecoration(color: C.b(0.35), borderRadius: BorderRadius.circular(12)),
+          decoration: glassPanel(),
           child: Column(children: [
             for (final (aid, tip) in _items)
               Tooltip(
@@ -45,15 +46,7 @@ class AutoPanel extends StatelessWidget {
                     child: Row(children: [
                       Text(aid.label, style: TextStyle(fontSize: 13, color: C.w(0.85))),
                       const Spacer(),
-                      AnimatedContainer(
-                        duration: const Duration(milliseconds: 150),
-                        width: 32,
-                        height: 18,
-                        padding: const EdgeInsets.all(2),
-                        alignment: aid.on ? Alignment.centerRight : Alignment.centerLeft,
-                        decoration: BoxDecoration(color: aid.on ? C.emerald500 : C.w(0.2), borderRadius: BorderRadius.circular(99)),
-                        child: Container(width: 14, height: 14, decoration: const BoxDecoration(color: C.white, shape: BoxShape.circle)),
-                      ),
+                      MiniSwitch(aid.on),
                     ]),
                   ),
                 ),
@@ -84,13 +77,13 @@ class IntroBanner extends StatelessWidget {
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 56, vertical: 24),
               decoration: BoxDecoration(
-                color: const Color(0xFF0B1611),
+                color: C.panel,
                 borderRadius: BorderRadius.circular(18),
                 border: Border.all(color: const Color(0x66FCD34D)),
-                boxShadow: [BoxShadow(color: C.b(0.6), blurRadius: 40)],
+                boxShadow: [BoxShadow(color: C.shadow(0.6), blurRadius: 40)],
               ),
               child: Column(mainAxisSize: MainAxisSize.min, children: [
-                Text(round, style: const TextStyle(fontSize: 56, height: 1.2, fontWeight: FontWeight.w900, letterSpacing: 11, color: Color(0xFFFDE68A))),
+                Text(round, style: TextStyle(fontSize: 56, height: 1.2, fontWeight: FontWeight.w900, letterSpacing: 11, color: C.gold)),
                 const SizedBox(height: 4),
                 Text(sub, style: TextStyle(fontSize: 18, letterSpacing: 1.5, color: C.w(0.8))),
               ]),
@@ -160,17 +153,17 @@ class CountUp extends StatelessWidget {
 }
 
 Widget _modal(Widget child) => Container(
-      color: C.b(0.55),
+      color: C.shadow(0.55),
       alignment: Alignment.center,
       child: Container(
         width: 820,
         constraints: const BoxConstraints(maxHeight: 820),
         padding: const EdgeInsets.all(24),
         decoration: BoxDecoration(
-          color: const Color(0xF213241C),
+          color: C.panel.withValues(alpha: 0.96),
           borderRadius: BorderRadius.circular(18),
           border: Border.all(color: C.w(0.15)),
-          boxShadow: [BoxShadow(color: C.b(0.6), blurRadius: 40)],
+          boxShadow: [BoxShadow(color: C.shadow(0.6), blurRadius: 40)],
         ),
         child: SingleChildScrollView(child: child),
       ),
@@ -280,15 +273,15 @@ class ResultModal extends StatelessWidget {
             if (!isYakuman) Text('$han 番 $fu 符', style: TextStyle(fontSize: 18, color: C.w(0.8))),
             if (limit.isNotEmpty) ...[
               const SizedBox(width: 16),
-              Text(limit, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700, color: Color(0xFFFCD34D))),
+              Text(limit, style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700, color: C.gold)),
             ],
             const Spacer(),
             CountUp(
               value: ((h['deltas'] as List)[a] as num).toInt(),
               wait: 100,
-              style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w700, color: Color(0xFFFDE68A), fontFeatures: tabular),
+              style: TextStyle(fontSize: 30, fontWeight: FontWeight.w700, color: C.gold, fontFeatures: tabular),
             ),
-            const Text(' 点', style: TextStyle(fontSize: 18, color: Color(0xFFFDE68A))),
+            Text(' 点', style: TextStyle(fontSize: 18, color: C.gold)),
           ]),
         ),
       ]);
@@ -312,7 +305,7 @@ class ResultModal extends StatelessWidget {
                   padding: const EdgeInsets.symmetric(vertical: 1),
                   decoration: BoxDecoration(color: s < tenpai.length && tenpai[s] == true ? C.emerald600 : C.w(0.1), borderRadius: BorderRadius.circular(4)),
                   child: Text(s < tenpai.length && tenpai[s] == true ? '听牌' : '未听',
-                      textAlign: TextAlign.center, style: TextStyle(fontSize: 13, color: s < tenpai.length && tenpai[s] == true ? C.white : C.w(0.5))),
+                      textAlign: TextAlign.center, style: TextStyle(fontSize: 13, color: s < tenpai.length && tenpai[s] == true ? Colors.white : C.w(0.5))),
                 ),
                 const SizedBox(width: 16),
                 if (s < tenpai.length && tenpai[s] == true) ...[
@@ -440,7 +433,7 @@ class _Primary extends StatelessWidget {
           hoverColor: C.w(0.1),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 10),
-            child: Text(label, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+            child: Text(label, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: Colors.white)),
           ),
         ),
       );
@@ -468,7 +461,7 @@ class QuitDialog extends StatelessWidget {
           ),
         );
     return Dialog(
-      backgroundColor: const Color(0xFF13241C),
+      backgroundColor: C.panel,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18), side: BorderSide(color: C.w(0.15))),
       child: SizedBox(
         width: 420,

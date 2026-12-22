@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../app/api.dart';
 import '../app/app_state.dart';
+import '../app/skin.dart';
 import '../app/theme.dart';
 import '../ui/shell.dart';
 import '../ui/tile_widget.dart';
@@ -123,24 +124,24 @@ class _HomePageState extends State<HomePage> {
   Widget _hero() => ValueListenableBuilder<Settings?>(
         valueListenable: App.settings,
         builder: (context, s, _) {
-          final felt = felts[s?.felt ?? 'green'] ?? felts['green']!;
           final name = s?.playerName;
           final greet = name == null ? '欢迎' : '${(_games?.isNotEmpty ?? false) ? '欢迎回来' : '欢迎'}，$name';
           return Container(
-            height: 200,
+            height: 216,
             clipBehavior: Clip.antiAlias,
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(18),
               border: Border.all(color: C.w(0.1)),
-              gradient: RadialGradient(center: const Alignment(0, -0.3), radius: 1.4, colors: [felt.$2, felt.$3]),
+              gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: Skin.now.hero),
             ),
             child: Stack(children: [
+              Positioned.fill(child: CustomPaint(painter: _HeroPainter(Skin.now))),
               Positioned(
                 left: 32,
                 top: 28,
                 right: 300,
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text('雲雀 · AI 麻雀训练场', style: TextStyle(fontSize: 13, letterSpacing: 2.6, color: const Color(0xFFA7F3D0).withValues(alpha: 0.7))),
+                  Text('雲雀 · AI 麻雀训练场', style: TextStyle(fontSize: 13, letterSpacing: 2.6, color: C.emerald300.withValues(alpha: 0.7))),
                   const SizedBox(height: 6),
                   Text(greet, style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w700, letterSpacing: 1)),
                   const SizedBox(height: 6),
@@ -173,6 +174,27 @@ class _HomePageState extends State<HomePage> {
           );
         },
       );
+}
+
+/// The hero's picture: a light in the upper right, the skin's motif, the skylark behind the tiles.
+class _HeroPainter extends CustomPainter {
+  const _HeroPainter(this.skin);
+  final Skin skin;
+  @override
+  void paint(Canvas c, Size size) {
+    final r = Offset.zero & size;
+    c.drawRect(r, Paint()..shader = RadialGradient(center: const Alignment(0.72, -0.5), radius: 1.6, colors: [skin.second.withValues(alpha: 0.42), skin.accent.withValues(alpha: 0.16), const Color(0x00FFFFFF)], stops: const [0, 0.45, 1]).createShader(r));
+    c.save();
+    c.clipRect(r);
+    paintMotif(c, r, skin.motif, Colors.white, skin.light ? 0.6 : 0.1, 50, seed: 5);
+    c.translate(size.width - 330, size.height * 0.52);
+    c.scale(210);
+    c.drawPath(larkPath, Paint()..color = Color.fromRGBO(255, 255, 255, skin.light ? 0.5 : 0.09));
+    c.restore();
+  }
+
+  @override
+  bool shouldRepaint(_HeroPainter old) => old.skin != skin;
 }
 
 class _Headline extends StatelessWidget {

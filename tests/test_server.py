@@ -205,6 +205,20 @@ def test_assets_upload_get_delete(tmp_settings, monkeypatch):
         assert client.get("/api/assets/avatar_player").status_code == 404
 
 
+def test_settings_from_before_themes(tmp_path, monkeypatch):
+    f = tmp_path / "settings.json"
+    monkeypatch.setattr(storage, "SETTINGS_FILE", f)
+    f.write_text('{"felt": "green", "background": "dark"}', encoding="utf-8")
+    s = _real_load_settings()
+    assert (s.skin, s.felt, s.background) == ("sakura", "theme", "theme")
+    f.write_text('{"felt": "blue", "background": "custom"}', encoding="utf-8")  # a choice stays
+    s = _real_load_settings()
+    assert (s.felt, s.background) == ("blue", "custom")
+    f.write_text('{"skin": "sky", "felt": "green", "background": "dark"}', encoding="utf-8")
+    s = _real_load_settings()
+    assert (s.skin, s.felt, s.background) == ("sky", "green", "dark")
+
+
 def _saved(tmp):
     import json
 
@@ -299,3 +313,43 @@ def test_avatar_presets(tmp_path, monkeypatch):
         assert client.get("/api/avatar-presets/other/c.png").status_code == 404
         assert client.get("/api/avatar-presets/saki_avatars/notes.txt").status_code == 404
         assert client.get("/api/avatar-presets/..%2Fmodel.py").status_code == 404
+
+
+def test_ron_does_not_wait_for_a_call_that_cannot_count(tmp_path, monkeypatch):
+    """Another player's ron comes at once when the human could only call the tile."""
+    import asyncio
+    import json
+
+    from backend import mortal
+    from backend.engine.game import mask_event
+    from backend.engine.rules import Rules
+    from backend.server.session import GameSession, _beaten_by_ron
+
+    ron, pon, none = {"type": "hora"}, {"type": "pon"}, {"type": "none"}
+    assert _beaten_by_ron([pon, none], {1: ron, 2: None})
+    assert not _beaten_by_ron([ron, pon, none], {1: ron})  # a double ron: the human decides
+    assert not _beaten_by_ron([pon, none], {1: pon, 2: none})
+
+    beaten = 0
+    for seed in range(12):
+        s = GameSession(f"r{seed}", Rules(), seed=seed, bots="simple", hints=False, think=(0, 0), human_seat=0, log_dir=tmp_path)
+
+        async def reply(legal):
+            return _pick(legal)
+
+        monkeypatch.setattr(s, "_wait_human", reply)
+        asyncio.run(s._run())
+        msgs = [m for m in s.history if m["type"] == "event"]
+        assert s.history[-1]["type"] == "saved"
+        ref = mortal.libriichi().state.PlayerState(0)
+        for i, ev in enumerate(s.game.log):
+            cans = ref.update(json.dumps(mask_event(ev, 0)))
+            if ev["type"] != "dahai" or not cans.can_act or ev["actor"] == 0:
+                continue
+            nxt = s.game.log[i + 1]
+            if nxt["type"] == "hora" and nxt["actor"] != 0 and not cans.can_ron_agari:
+                beaten += 1
+                assert "actions" not in msgs[i]
+            else:
+                assert "actions" in msgs[i]  # every other chance is still asked
+    assert beaten

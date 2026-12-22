@@ -43,8 +43,9 @@ class Settings:
     auto_temp: float = 0.0  # AI 代打 sampling temperature (Mortal playing your seat)
     sound_tiles: float = 0.7  # volume of the tile clacks (0 = off)
     sound_voice: float = 0.8  # volume of the call / riichi / win voices (0 = off)
-    felt: str = "green"  # table cloth preset, or "custom" (uploaded image)
-    background: str = "dark"  # page background preset, or "custom"
+    skin: str = "sakura"  # colour theme of the app (flutter/lib/app/skin.dart)
+    felt: str = "theme"  # table cloth: "theme" (the theme's own), a preset, or "custom" (uploaded image)
+    background: str = "theme"  # page background: the same choices
     # uploaded asset name -> version (unix ms), for cache busting; managed by save_asset
     assets: dict[str, int] = field(default_factory=dict)
 
@@ -65,6 +66,12 @@ def load_settings() -> Settings:
         raw = json.loads(SETTINGS_FILE.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return Settings()
+    if "skin" not in raw:
+        # saved before themes: the old defaults now mean the theme's own cloth and background
+        if raw.get("felt") == "green":
+            raw["felt"] = "theme"
+        if raw.get("background") == "dark":
+            raw["background"] = "theme"
     known = {k: v for k, v in raw.items() if k in Settings.__dataclass_fields__}
     return Settings(**known)
 

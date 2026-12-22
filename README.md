@@ -108,6 +108,7 @@ Mortal 与 libriichi，因此整体采用相同许可证。
 
 - [Mortal](https://github.com/Equim-chan/Mortal)：AI 模型与 libriichi，AGPL-3.0
 - [FluffyStuff/riichi-mahjong-tiles](https://github.com/FluffyStuff/riichi-mahjong-tiles)：牌面图，CC0
+- [Ma Shan Zheng（马善政楷书）](https://github.com/googlefonts/mashanzheng)：吃碰杠等按钮的字体，SIL OFL 1.1
 - [mahjong](https://github.com/MahjongRepository/mahjong)：点数计算，MIT
 - 语音：VOICEVOX:四国めたん、VOICEVOX:ずんだもん、VOICEVOX:九州そら、VOICEVOX:東北きりたん
   （由 [VOICEVOX](https://voicevox.hiroshiba.jp/) 生成，遵循[東北ずん子・ずんだもんプロジェクトの音源利用規約](https://zunko.jp/con_ongen_kiyaku.html)；

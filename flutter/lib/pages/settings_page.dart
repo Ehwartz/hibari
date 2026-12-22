@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../app/api.dart';
 import '../app/app_state.dart';
 import '../app/sound.dart';
+import '../app/skin.dart';
 import '../app/theme.dart';
 import '../ui/images.dart';
 import '../ui/shell.dart';
@@ -153,7 +154,7 @@ class _SettingsPageState extends State<SettingsPage> with SettingsEditor {
               DropdownButton<int>(
                 value: s.ptDan.clamp(1, 10),
                 isDense: true,
-                dropdownColor: const Color(0xFF13241C),
+                dropdownColor: C.panel,
                 underline: const SizedBox(),
                 items: [for (var i = 0; i < 10; i++) DropdownMenuItem(value: i + 1, child: Text(danNames[i], style: const TextStyle(fontSize: 13)))],
                 onChanged: (v) => set(() => s.ptDan = v ?? 7),
@@ -180,7 +181,7 @@ class _SettingsPageState extends State<SettingsPage> with SettingsEditor {
             const TextSpan(text: '当前正在使用：'),
             TextSpan(text: s.botDirLoaded ?? '', style: TextStyle(color: C.w(0.65))),
             if (s.botDirResolved != null && s.botDirLoaded != null && s.botDirResolved != s.botDirLoaded)
-              TextSpan(text: '（已改为 ${s.botDirResolved}，保存后重启程序生效）', style: const TextStyle(color: C.amber)),
+              TextSpan(text: '（已改为 ${s.botDirResolved}，保存后重启程序生效）', style: TextStyle(color: C.gold)),
           ])),
         ]),
         _section([
@@ -217,10 +218,18 @@ class _SettingsPageState extends State<SettingsPage> with SettingsEditor {
         const Padding(padding: EdgeInsets.only(bottom: 20), child: SizedBox(width: 640, child: UpdateCard())),
         _section([
           const CardTitle('外观'),
+          _label('主题'),
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            for (final k in Skin.all) _Swatch(on: s.skin == k.id, title: k.name, onTap: () => pickSkin(k.id), child: _SkinPreview(k)),
+          ]),
+          const Hint('点一下马上换，不用保存。'),
           _label('桌布'),
           _Appearance(
             current: s.felt,
-            presets: [for (final e in felts.entries) (e.key, e.value.$1, RadialGradient(colors: [e.value.$2, e.value.$3]) as Gradient?, null)],
+            presets: [
+              ('theme', '跟随主题', RadialGradient(colors: [Skin.now.felt.$1, Skin.now.felt.$2]) as Gradient?, null),
+              for (final e in felts.entries) (e.key, e.value.$1, RadialGradient(colors: [e.value.$2, e.value.$3]) as Gradient?, null),
+            ],
             custom: App.assetUrl(s, 'felt'),
             onPick: (k) => set(() => s.felt = k),
             onUpload: () async {
@@ -230,14 +239,17 @@ class _SettingsPageState extends State<SettingsPage> with SettingsEditor {
           _label('背景'),
           _Appearance(
             current: s.background,
-            presets: [for (final e in backgrounds.entries) (e.key, e.value.$1, null, e.value.$2)],
+            presets: [
+              ('theme', '跟随主题', LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: Skin.now.page) as Gradient?, null),
+              for (final e in backgrounds.entries) (e.key, e.value.$1, null, backgroundColor(e.key)),
+            ],
             custom: App.assetUrl(s, 'background'),
             onPick: (k) => set(() => s.background = k),
             onUpload: () async {
               if (await upload('background')) set(() => s.background = 'custom');
             },
           ),
-          Hint('图片保存在 ${s.assetDir}。头像上传后立即生效，其余设置点「保存」后生效。', top: 16),
+          Hint('图片保存在 ${s.assetDir}。主题和头像立即生效，其余设置点「保存」后生效。', top: 16),
           if (error != null) Padding(padding: const EdgeInsets.only(top: 16), child: ErrorBox(error!)),
         ]),
       ],
@@ -309,6 +321,26 @@ class _SettingsPageState extends State<SettingsPage> with SettingsEditor {
     );
   }
 
+  /// A theme applies at once: saved by itself, the page's other edits stay unsaved.
+  Future<void> pickSkin(String id) async {
+    final before = App.settings.value;
+    if (before == null) return;
+    setState(() {
+      error = null;
+      s?.skin = id;
+    });
+    App.settings.value = before.copy()..skin = id;
+    try {
+      await App.api.saveSettings(App.settings.value!);
+    } catch (e) {
+      App.settings.value = before;
+      setState(() {
+        s?.skin = before.skin;
+        error = '保存失败：$e';
+      });
+    }
+  }
+
   /// A preset avatar goes the same way as an uploaded file: fetched, cropped, stored.
   Future<void> uploadPreset(String asset, String url) async {
     try {
@@ -334,14 +366,14 @@ class _SavePanel extends StatelessWidget {
           color: C.b(0.6),
           borderRadius: BorderRadius.circular(12),
           border: Border.all(color: C.w(0.1)),
-          boxShadow: [BoxShadow(color: C.b(0.5), blurRadius: 30)],
+          boxShadow: [BoxShadow(color: C.shadow(0.5), blurRadius: 30)],
         ),
         child: Column(children: [
           SizedBox(width: double.infinity, child: Center(child: PrimaryButton(label: '保存设置', pill: true, onPressed: onSave))),
           const SizedBox(height: 8),
           Text(saved ? '已保存 ✓' : '修改后点此保存', style: TextStyle(fontSize: 12, color: saved ? C.emerald300 : C.w(0.45))),
           const SizedBox(height: 4),
-          Text('头像上传后立即生效，无需保存', textAlign: TextAlign.center, style: TextStyle(fontSize: 11, height: 1.4, color: C.w(0.35))),
+          Text('主题和头像立即生效，无需保存', textAlign: TextAlign.center, style: TextStyle(fontSize: 11, height: 1.4, color: C.w(0.35))),
         ]),
       );
 }
@@ -585,6 +617,39 @@ class _Appearance extends StatelessWidget {
         const SizedBox(height: 8),
         LinkText('上传图片…', onTap: onUpload),
       ]);
+}
+
+/// A theme in small: its backdrop, table, accent and a tile's back.
+class _SkinPreview extends StatelessWidget {
+  const _SkinPreview(this.skin);
+  final Skin skin;
+  @override
+  Widget build(BuildContext context) => CustomPaint(size: const Size(128, 76), painter: _SkinPainter(skin));
+}
+
+class _SkinPainter extends CustomPainter {
+  const _SkinPainter(this.skin);
+  final Skin skin;
+  @override
+  void paint(Canvas c, Size size) {
+    c.clipRRect(RRect.fromRectAndRadius(Offset.zero & size, const Radius.circular(6)));
+    BackdropPainter(skin).paint(c, size);
+    final table = RRect.fromRectAndRadius(const Rect.fromLTWH(26, 10, 92, 56), const Radius.circular(8));
+    c.drawRRect(table, Paint()..shader = LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: skin.rim).createShader(table.outerRect));
+    final felt = table.deflate(4);
+    c.drawRRect(felt, Paint()..shader = RadialGradient(radius: 0.9, colors: [skin.felt.$1, skin.felt.$2]).createShader(felt.outerRect));
+    for (var i = 0; i < 3; i++) {
+      final t = RRect.fromRectAndRadius(Rect.fromLTWH(50.0 + i * 15, 30, 13, 19), const Radius.circular(2.5));
+      c.drawRRect(t, Paint()..color = i == 1 ? skin.back.$1 : const Color(0xFFFAFAF8));
+    }
+    for (var i = 0; i < 3; i++) {
+      final b = RRect.fromRectAndRadius(Rect.fromLTWH(7, 14.0 + i * 12, 12, 5), const Radius.circular(3));
+      c.drawRRect(b, Paint()..color = i == 0 ? skin.accentMid : skin.ink.withValues(alpha: 0.3));
+    }
+  }
+
+  @override
+  bool shouldRepaint(_SkinPainter old) => old.skin != skin;
 }
 
 class _Swatch extends StatelessWidget {
