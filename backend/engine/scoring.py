@@ -167,12 +167,13 @@ def _apply_pao(deltas, seat: SeatState, yaku, han, actor, target, oya_win, honba
 
 
 def waits(seat: SeatState) -> list[int]:
-    """34-kinds the concealed hand waits on (excluding kinds already held 4x)."""
+    """34-kinds the concealed hand waits on, as Tenhou (and libriichi) count them: a wait for the
+    fifth copy of a tile is still tenpai (riichi, draws) unless all four are in the concealed hand;
+    copies in your own melds do not matter."""
     counts = to_34(seat.hand)
-    held = to_34(seat.hand + [t for m in seat.melds for t in m.tiles])
     out = []
     for k in range(34):
-        if held[k] >= 4:
+        if counts[k] >= 4:
             continue
         counts[k] += 1
         if Agari.is_agari(counts):

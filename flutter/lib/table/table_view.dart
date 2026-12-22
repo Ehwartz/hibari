@@ -417,7 +417,8 @@ class TablePainter extends CustomPainter {
           seat == s.human && !Skin.now.light ? Skin.now.accentSoft : const Color(0xCCFFFFFF));
       }
       if (s.seats[seat].stick) {
-        final y = (consoleHalf - 1.42) * px;
+        // on the turn strip, outside the score: further in it would lie across the counters
+        final y = (consoleHalf - 0.28) * px;
         final stick = RRect.fromRectAndRadius(Rect.fromCenter(center: Offset(0, y), width: 2.6 * px, height: 0.2 * px), Radius.circular(0.08 * px));
         c.drawRRect(stick.shift(Offset(0, 0.06 * px)), Paint()
           ..color = const Color(0x88000000)

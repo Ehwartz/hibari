@@ -108,6 +108,8 @@ class KyokuState:
         seat.hand.append(ev["pai"])
         self.tiles_left -= 1
         self.rinshan = self._kan_draw_next
+        if self.rinshan:  # the kan stands: ippatsu ends now, after a possible chankan
+            self._end_ippatsu()
         self._kan_draw_next = False
         self.last_tsumo = (ev["actor"], ev["pai"])
 
@@ -159,12 +161,15 @@ class KyokuState:
         meld.type = "kakan"
         meld.consumed = meld.consumed + [meld.pai]
         meld.pai = ev["pai"]
-        self._after_call()
+        self.any_call = True  # a ron on this tile (chankan) still has ippatsu
         self._kan(ev["actor"])
         self.claimable = (ev["actor"], ev["pai"], "kakan")
 
     def _after_call(self) -> None:
         self.any_call = True
+        self._end_ippatsu()
+
+    def _end_ippatsu(self) -> None:
         for s in self.seats:
             s.ippatsu = False
 

@@ -13,7 +13,7 @@ Action labels follow Mortal's action space: tiles ``1m``..``C`` and red fives
 from __future__ import annotations
 
 import math
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from typing import Any
 
 from backend import mortal
@@ -72,6 +72,20 @@ def actual_action(events: list[dict], i: int, seat: int) -> dict:
     return {"type": "none"}
 
 
+def overruled(events: list[dict], i: int, seat: int, labels: Iterable[str]) -> bool:
+    """Whether another player's win, or their pon / kan over a chi, took the tile of ``events[i]``, so
+    that none of ``seat``'s options (``labels``) could count (the game does not even ask)."""
+    labels = set(labels)
+    if "hora" in labels:
+        return False
+    if beaten_by_ron(events, i, seat):
+        return True
+    if labels - {"chi_low", "chi_mid", "chi_high", "none"}:
+        return False
+    taken = next((ev for ev in events[i + 1 :] if ev["type"] not in _SKIP), {})
+    return taken.get("type") in ("pon", "daiminkan") and taken["actor"] != seat
+
+
 def beaten_by_ron(events: list[dict], i: int, seat: int) -> bool:
     """Whether another player won on the tile of ``events[i]`` and ``seat`` did not."""
     winners = set()
@@ -96,8 +110,8 @@ def review_game(events: list[dict], progress: Callable[[int, int], None] | None 
         if not out or not out.get("meta") or "q_values" not in out["meta"]:
             continue
         probs, q = _probs(out["meta"])
-        if "hora" not in probs and beaten_by_ron(events, i, seat):
-            continue  # the call would not have counted (the game does not even ask)
+        if overruled(events, i, seat, probs):
+            continue
         actual = actual_action(events, i, seat)
         actual_label = "none" if actual["type"] == "none" else action_label(actual)
         best = max(probs, key=probs.get)

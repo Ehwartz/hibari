@@ -52,7 +52,9 @@ def replay(events: Iterable[dict]) -> Iterator[tuple[KyokuState, dict, HoraResul
         if t == "hora":
             yield st, ev, evaluate_hora(st, ev["actor"], ev["target"], ev.get("ura_markers", []))
         elif t == "ryukyoku":
-            ours = exhaustive_draw_deltas(st)[0] if st.tiles_left == 0 else [0, 0, 0, 0]
+            # an abort can fall on the last discard too; other engines' logs carry no reason
+            exhaustive = st.tiles_left == 0 and ev.get("reason", "exhaustive") in ("exhaustive", "nagashi_mangan")
+            ours = exhaustive_draw_deltas(st)[0] if exhaustive else [0, 0, 0, 0]
             yield st, ev, ours
         st.apply(ev)
 

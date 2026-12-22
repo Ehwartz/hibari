@@ -2,7 +2,7 @@
 from backend.agents.mortal_agent import MortalAgent
 from backend.agents.simple_agent import SimpleAgent
 from tests.weights import requires_weights
-from backend.analysis.review import action_label, actual_action, beaten_by_ron, review_game
+from backend.analysis.review import action_label, actual_action, beaten_by_ron, overruled, review_game
 from backend.engine.driver import run_game
 from backend.engine.game import Game
 from backend.engine.rules import Rules
@@ -48,3 +48,13 @@ def test_call_on_a_tile_another_player_won_on_is_no_decision():
     assert not beaten_by_ron([evs[0], {"type": "tsumo", "actor": 2}, evs[1]], 0, 0)
     both = [evs[0], evs[1], {"type": "hora", "actor": 0, "target": 1}]
     assert not beaten_by_ron(both, 0, 0)
+
+
+def test_chi_overruled_by_a_pon_is_no_decision():
+    evs = [{"type": "dahai", "actor": 3, "pai": "3m"}, {"type": "pon", "actor": 2, "target": 3}]
+    assert overruled(evs, 0, 0, ["chi_low", "none"])
+    assert not overruled(evs, 0, 0, ["hora", "chi_low", "none"])
+    assert not overruled(evs, 0, 2, ["pon", "none"])
+    accepted = [evs[0], {"type": "reach_accepted", "actor": 3}, evs[1]]
+    assert overruled(accepted, 0, 0, ["chi_low", "none"])
+    assert not overruled([evs[0], {"type": "tsumo", "actor": 0}], 0, 0, ["chi_low", "none"])

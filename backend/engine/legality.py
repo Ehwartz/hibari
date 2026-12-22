@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from backend.engine.scoring import waits
 from backend.engine.state import KyokuState, SeatState
-from backend.engine.tiles import kind
+from backend.engine.tiles import kind, sort_key
 
 
 def kuikae_kinds(call: dict) -> set[int]:
@@ -23,6 +23,17 @@ def kuikae_kinds(call: dict) -> set[int]:
         if k > consumed[-1] and k % 9 >= 3:  # called the high end -> no suji below
             forbidden.add(k - 3)
     return forbidden
+
+
+def riichi_discards(st: KyokuState, seat: int) -> list[str]:
+    """The tiles ``seat`` could declare riichi with (it has just drawn)."""
+    return sorted((t for t in set(st.seats[seat].hand) if _keeps_tenpai(st.seats[seat], t)), key=sort_key)
+
+
+def _keeps_tenpai(s: SeatState, pai: str) -> bool:
+    rest = list(s.hand)
+    rest.remove(pai)
+    return bool(waits(SeatState(hand=rest, melds=s.melds)))
 
 
 def discard_error(st: KyokuState, seat: int, action: dict, event: dict) -> str | None:
@@ -44,9 +55,7 @@ def discard_error(st: KyokuState, seat: int, action: dict, event: dict) -> str |
             return "after riichi only the drawn tile can be discarded"
         return None
     if event["type"] == "reach" and event["actor"] == seat:
-        rest = list(s.hand)
-        rest.remove(pai)
-        if not waits(SeatState(hand=rest, melds=s.melds)):
+        if not _keeps_tenpai(s, pai):
             return "riichi discard must keep the hand tenpai"
     if event["type"] in ("chi", "pon") and event["actor"] == seat and kind(pai) in kuikae_kinds(event):
         return "kuikae (swap-calling) is not allowed"

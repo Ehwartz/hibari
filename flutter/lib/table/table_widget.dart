@@ -96,6 +96,7 @@ class _TableViewState extends State<TableView> with SingleTickerProviderStateMix
   ui.Image? _feltImage;
   String? _feltUrl;
   int? _hover;
+  Offset? _mouse; // where the mouse is over the table
   final _raise = <int, double>{}; // how far each hand tile has risen under the mouse, 0-1
   bool _gaps = false; // mouse on the centre console: 点差
   ({int id, Offset at, int to})? _drag; // the tile picked up: its centre (tile units), the slot it would take
@@ -155,8 +156,23 @@ class _TableViewState extends State<TableView> with SingleTickerProviderStateMix
       final deal = round != _round || widget.dealKey != old.dealKey;
       _round = round;
       _refresh(animate: widget.animate, deal: deal);
+      _leaveHover();
     }
     _dirty = true;
+  }
+
+  /// The tile under the mouse went away while the mouse stood still (discarded, or the hand
+  /// closed up): it is no longer pointed at.
+  void _leaveHover() {
+    final p = _press;
+    if (p != null && !_handRects().any((r) => r.$1 == p.id)) _press = null;
+    final h = _hover;
+    if (h == null || _drag != null || (_mouse != null && _hit(_mouse!) == h)) return;
+    _hover = null;
+    // the page is being built right now: tell it after this frame
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _hover == null) widget.onHover?.call(null);
+    });
   }
 
   /// Moves the raised tiles a step: up under the mouse, down again elsewhere. True while any moves.
@@ -328,6 +344,7 @@ class _TableViewState extends State<TableView> with SingleTickerProviderStateMix
   Offset? _last; // where the mouse was last while dragging
 
   void _dragMove(Offset pos) {
+    _mouse = pos;
     final p = _press;
     if (p == null) return;
     final started = _drag == null;
@@ -429,10 +446,12 @@ class _TableViewState extends State<TableView> with SingleTickerProviderStateMix
             ? SystemMouseCursors.grabbing
             : _hover != null && widget.onTileTap != null ? SystemMouseCursors.click : MouseCursor.defer,
         onHover: (e) {
+          _mouse = e.localPosition;
           _setHover(_hit(e.localPosition));
           _setGaps(e.localPosition);
         },
         onExit: (_) {
+          _mouse = null;
           _setHover(null);
           _setGaps(null);
         },

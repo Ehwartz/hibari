@@ -6,7 +6,9 @@ so a reconnecting client gets the full stream again and rebuilds its table.
 
 Server -> client messages:
     {"type": "event", "event": <masked mjai event>, "actions": [...], "hint": [...]}
-        ``actions`` / ``hint`` only when the human must decide now.
+        ``actions`` / ``hint`` only when the human must decide now; with riichi on
+        offer also ``riichi``: the tiles it can be declared with (the client lets the
+        player pick one, or change their mind, before it sends ``reach``).
     {"type": "error", "message": str, "fatal": bool}
     {"type": "saved", "path": str}          after end_game
     {"type": "autoplay", "on": bool}       current AI 代打 state
@@ -34,6 +36,7 @@ from backend.agents.mortal_agent import MortalAgent
 from backend.agents.simple_agent import SimpleAgent
 from backend.engine.actions import legal_actions
 from backend.engine.game import Game, mask_event
+from backend.engine.legality import riichi_discards
 from backend.engine.replay import write_log
 from backend.engine.rules import Rules
 
@@ -57,10 +60,15 @@ def _key(action: dict) -> str:
     return json.dumps({k: v for k, v in action.items() if k != "meta"}, sort_keys=True)
 
 
-def _beaten_by_ron(legal: list[dict], others: dict[int, Any]) -> bool:
-    """Another player wins on the tile the human could only call: nothing they pick would count,
-    so they are not asked. If they could win too, they are (double ron, sanchahou)."""
-    return any(a and a.get("type") == "hora" for a in others.values()) and all(a["type"] != "hora" for a in legal)
+def _overruled(legal: list[dict], others: dict[int, Any]) -> bool:
+    """Another player wins on the tile the human could only call, or pons / kans one they could only
+    chi: nothing they pick would count, so they are not asked. If they could win too, they are
+    (double ron, sanchahou)."""
+    theirs = {a["type"] for a in others.values() if a}
+    mine = {a["type"] for a in legal}
+    if "hora" in mine:
+        return False
+    return "hora" in theirs or (mine <= {"chi", "none"} and bool(theirs & {"pon", "daiminkan"}))
 
 
 class GameSession:
@@ -123,7 +131,7 @@ class GameSession:
         sent = 0
         while sent < len(self.history):  # the game may append while we replay
             msg = self.history[sent]
-            out = msg if msg is self.pending else {k: v for k, v in msg.items() if k not in ("actions", "hint")}
+            out = msg if msg is self.pending else {k: v for k, v in msg.items() if k not in ("actions", "hint", "riichi")}
             await ws.send_json({**out, "replay": msg is not self.pending})
             sent += 1
         self._ws = ws  # no await since the loop's last check: nothing can slip in between
@@ -201,7 +209,7 @@ class GameSession:
 
                 msg: dict = {"type": "event", "event": mask_event(ev, me)}
                 legal = legal_actions(self.game._refs[me], need[me], self.game.state, me, ev) if me in need else []
-                if legal and not _beaten_by_ron(legal, actions):
+                if legal and not _overruled(legal, actions):
                     auto = autopilot_action(legal, shadow_out, self.auto_temp, self.rng)
                     if self.autoplay:
                         await self._send(msg)
@@ -209,8 +217,12 @@ class GameSession:
                         choice = _AUTO
                     else:
                         msg["actions"] = legal
+                        if any(a["type"] == "reach" for a in legal):
+                            msg["riichi"] = riichi_discards(self.game.state, me)
                         if shadow_out and shadow_out.get("meta") and self.hints:
                             msg["hint"] = mortal.top_actions(shadow_out["meta"], self.game._refs[me])
+                        while not self._actions.empty():
+                            self._actions.get_nowait()  # a late answer to an earlier question
                         self.pending = msg
                         await self._send(msg)
                         choice = await self._wait_human(legal)

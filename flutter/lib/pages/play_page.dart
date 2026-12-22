@@ -85,6 +85,11 @@ class _PlayPageState extends State<PlayPage> {
   int? _pickId;
   int? _hover;
 
+  // 立直: first pick the tile (or cancel), only then declare
+  List<String> _riichiTiles = const []; // what riichi can be declared with
+  bool _riichiPick = false; // picking it now
+  ({Map<String, dynamic> discard, int id})? _riichiMove; // picked: goes out once the declaration is through
+
   ({List<Map<String, dynamic>> actions, List? hint})? _pending;
   String? _modal; // result | end
   String _status = 'connecting'; // live | reconnecting
@@ -147,6 +152,8 @@ class _PlayPageState extends State<PlayPage> {
       _release();
       setState(() {
         _pending = null;
+        _riichiPick = false;
+        _riichiMove = null;
         _modal = null;
         _intro = null;
         _status = 'live';
@@ -285,8 +292,21 @@ class _PlayPageState extends State<PlayPage> {
     });
     _aids.update(_st, openTable: false);
 
+    final chosen = _riichiMove;
+    _riichiMove = null;
     if (m['actions'] != null) {
-      setState(() => _pending = (actions: [for (final a in m['actions']) a as Map<String, dynamic>], hint: m['hint'] as List?));
+      setState(() {
+        _pending = (actions: [for (final a in m['actions']) a as Map<String, dynamic>], hint: m['hint'] as List?);
+        _riichiTiles = [for (final t in (m['riichi'] as List?) ?? const []) '$t'];
+        _riichiPick = false;
+      });
+      if (type == 'reach' && chosen != null) {
+        final a = _discards.where((d) => d['pai'] == chosen.discard['pai'] && d['tsumogiri'] == chosen.discard['tsumogiri']).firstOrNull;
+        if (a != null) {
+          _act(a, pick: chosen.id);
+          return;
+        }
+      }
       _maybeAutoMove();
       await _waitUser();
       return;
@@ -331,13 +351,29 @@ class _PlayPageState extends State<PlayPage> {
   // -- your moves -----------------------------------------------------------------------------
 
   List<Map<String, dynamic>> get _actions => _pending?.actions ?? const [];
-  List<Map<String, dynamic>> get _discards => [for (final a in _actions) if (a['type'] == 'dahai') a];
+  List<Map<String, dynamic>> get _discards =>
+      [for (final a in _actions) if (a['type'] == 'dahai' && (!_riichiPick || _riichiTiles.contains(a['pai']))) a];
+
+  /// A call button: 立直 only asks which tile to declare with.
+  void _onCall(Map<String, dynamic> a) {
+    if (a['type'] == 'reach' && _riichiTiles.isNotEmpty) {
+      _autoMove?.cancel();
+      setState(() => _riichiPick = true);
+    } else if (a['type'] == 'cancel') {
+      setState(() => _riichiPick = false);
+    } else {
+      _act(a);
+    }
+  }
 
   void _act(Map<String, dynamic> a, {int? pick}) {
     _autoMove?.cancel();
     _pickId = pick;
     _send({'type': 'action', 'action': a});
-    setState(() => _pending = null);
+    setState(() {
+      _pending = null;
+      _riichiPick = false;
+    });
     _release();
   }
 
@@ -345,7 +381,7 @@ class _PlayPageState extends State<PlayPage> {
   void _maybeAutoMove() {
     _autoMove?.cancel();
     final acts = _actions;
-    if (acts.isEmpty || _autoplay) return;
+    if (acts.isEmpty || _autoplay || _riichiPick) return;
     Map<String, dynamic>? find(bool Function(Map<String, dynamic>) f) => acts.where(f).firstOrNull;
     final hora = find((a) => a['type'] == 'hora');
     final pass = find((a) => a['type'] == 'none');
@@ -372,12 +408,20 @@ class _PlayPageState extends State<PlayPage> {
     final fromDrawn = id == _st.seats[_st.human].drawn;
     final ds = _discards;
     final a = ds.where((d) => d['pai'] == name && (d['tsumogiri'] == true) == fromDrawn).firstOrNull ?? ds.where((d) => d['pai'] == name).firstOrNull;
-    if (a != null) _act(a, pick: id);
+    if (a == null) return;
+    if (_riichiPick) {
+      _riichiMove = (discard: a, id: id);
+      _act(_actions.firstWhere((x) => x['type'] == 'reach'));
+    } else {
+      _act(a, pick: id);
+    }
   }
 
   /// Right click = the default move: pass on a call, or tsumogiri (which also skips riichi).
+  /// While picking the riichi tile it takes the riichi back.
   /// Never when a win is on offer, so a stray right click can't throw it away.
   void _rightClick() {
+    if (_riichiPick) return setState(() => _riichiPick = false);
     if (_pending == null || _actions.any((a) => a['type'] == 'hora')) return;
     final pass = _actions.where((a) => a['type'] == 'none').firstOrNull ?? _discards.where((a) => a['tsumogiri'] == true).firstOrNull;
     if (pass != null) _act(pass, pick: pass['type'] == 'dahai' ? _st.seats[_st.human].drawn : null);
@@ -388,7 +432,10 @@ class _PlayPageState extends State<PlayPage> {
     _send({'type': 'autoplay', 'on': on});
     if (on && _pending != null) {
       // the server resolves the open decision itself
-      setState(() => _pending = null);
+      setState(() {
+        _pending = null;
+        _riichiPick = false;
+      });
       _release();
     }
   }
@@ -449,7 +496,9 @@ class _PlayPageState extends State<PlayPage> {
     );
     final decor = _aids.decor(st, base: base, hover: _hover, discardable: discardable);
     final ai = (App.settings.value?.aiName ?? '').isEmpty ? 'AI' : App.settings.value!.aiName;
-    final calls = _actions.where((a) => a['type'] != 'dahai').toList();
+    final calls = _riichiPick
+        ? [const <String, dynamic>{'type': 'cancel'}]
+        : _actions.where((a) => a['type'] != 'dahai').toList();
     final risk = _hover != null ? decor.risks[_hover] : null;
 
     return PageBackground(
@@ -494,7 +543,7 @@ class _PlayPageState extends State<PlayPage> {
               if (st.started) ...hud.seats(st),
               hud.topLeft([if (st.started) DoraPanel(st: st), const AutoPanel()]),
               if (Aid.hints.on) hud.hint(HintPanel(rows: hintRows(hint), title: '$ai 推荐')),
-              if (calls.isNotEmpty) hud.buttons(CallButtons(key: ValueKey(_step), actions: calls, onAction: _act, scale: hud.callScale, room: hud.callRoom)),
+              if (calls.isNotEmpty) hud.buttons(CallButtons(key: ValueKey((_step, _riichiPick)), actions: calls, onAction: _onCall, scale: hud.callScale, room: hud.callRoom)),
               if (callout != null)
                 hud.fx(st, callout, onDone: () {
                   if (_callout == callout) setState(() => _callout = null);

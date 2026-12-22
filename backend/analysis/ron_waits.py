@@ -39,7 +39,7 @@ def ron_waits(hand: list[str], melds: list[dict], riichi: bool, seat_wind: str, 
     meld_tiles = [t for m in melds for t in m["tiles"]]
     held = to_34(hand + meld_tiles)
     for k in range(34):
-        if held[k] >= 4:
+        if counts[k] >= 4:
             continue
         counts[k] += 1
         complete = Shanten.calculate_shanten(counts) == -1
@@ -47,6 +47,8 @@ def ron_waits(hand: list[str], melds: list[dict], riichi: bool, seat_wind: str, 
         if not complete:
             continue
         waits.append(KINDS[k])
+        if held[k] >= 4:
+            continue  # a wait for the fifth copy (the others in its own melds): tenpai, but no ron
         win = _win_tile(k, hand + meld_tiles)
         ids = to_136(hand + [win] + meld_tiles)
         lib_melds, pos = [], len(hand) + 1

@@ -323,14 +323,17 @@ def test_ron_does_not_wait_for_a_call_that_cannot_count(tmp_path, monkeypatch):
     from backend import mortal
     from backend.engine.game import mask_event
     from backend.engine.rules import Rules
-    from backend.server.session import GameSession, _beaten_by_ron
+    from backend.server.session import GameSession, _overruled
 
     ron, pon, none = {"type": "hora"}, {"type": "pon"}, {"type": "none"}
-    assert _beaten_by_ron([pon, none], {1: ron, 2: None})
-    assert not _beaten_by_ron([ron, pon, none], {1: ron})  # a double ron: the human decides
-    assert not _beaten_by_ron([pon, none], {1: pon, 2: none})
+    assert _overruled([pon, none], {1: ron, 2: None})
+    assert not _overruled([ron, pon, none], {1: ron})  # a double ron: the human decides
+    chi = {"type": "chi"}
+    assert _overruled([chi, none], {1: pon, 2: none})  # a pon goes before a chi
+    assert not _overruled([ron, chi, none], {1: pon})
+    assert not _overruled([chi, none], {1: none, 2: None})
 
-    beaten = 0
+    beaten = overtaken = 0
     for seed in range(12):
         s = GameSession(f"r{seed}", Rules(), seed=seed, bots="simple", hints=False, think=(0, 0), human_seat=0, log_dir=tmp_path)
 
@@ -350,6 +353,9 @@ def test_ron_does_not_wait_for_a_call_that_cannot_count(tmp_path, monkeypatch):
             if nxt["type"] == "hora" and nxt["actor"] != 0 and not cans.can_ron_agari:
                 beaten += 1
                 assert "actions" not in msgs[i]
+            elif nxt["type"] in ("pon", "daiminkan") and nxt["actor"] != 0 and not (cans.can_ron_agari or cans.can_pon):
+                overtaken += 1
+                assert "actions" not in msgs[i]
             else:
                 assert "actions" in msgs[i]  # every other chance is still asked
-    assert beaten
+    assert beaten and overtaken

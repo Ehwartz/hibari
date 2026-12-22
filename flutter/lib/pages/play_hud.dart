@@ -42,6 +42,7 @@ List<CallGroup> callGroups(List<Map<String, dynamic>> acts) {
   add('chi', '吃', toneChi, (a) => a['type'] == 'chi');
   add('ryukyoku', '九种九牌', tonePass, (a) => a['type'] == 'ryukyoku');
   add('none', '跳过', tonePass, (a) => a['type'] == 'none');
+  add('cancel', '取消', tonePass, (a) => a['type'] == 'cancel');
   return out;
 }
 

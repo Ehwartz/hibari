@@ -167,6 +167,9 @@ tile is in the hand. It accepts any discard after riichi, a riichi
 declaration discard that breaks tenpai, and kuikae. Mortal never tries
 these, so the arena never needed the checks. `backend/engine/legality.py`
 (`discard_error`) enforces them in both the engine and `legal_actions`.
+A wait for the fifth copy of a tile (7p 9p with 8p in your own closed kan)
+is tenpai, for riichi and at a draw, unless all four copies are in the
+concealed hand (`scoring.waits`; Tenhou, and what libriichi offers).
 Ankan / kakan options come from libriichi's `ankan_candidates()` /
 `kakan_candidates()`, which respect riichi.
 
@@ -182,6 +185,8 @@ options.
   (or ankan), so it does **not** count for a rinshan kaihou or a chankan.
   A kakan made while that dora is still pending flips it before the next
   rinshan draw. The `dora` event gives no one a decision.
+- A kakan ends ippatsu only at the rinshan draw, so a chankan can have it.
+  An ankan ends it at once; kokushi cannot ron an ankan (both as Tenhou).
 - `reach` → `dahai` (same actor) → [ron check] → `reach_accepted` → calls
 - Call priority: ron > pon / daiminkan > chi. Triple ron aborts the hand.
 - Multi-ron: `hora` events in seat order from the discarder; honba and
@@ -274,7 +279,8 @@ class Agent(Protocol):
   `legal_actions`) and `hint`; the reply must be one of those actions,
   anything else gets a non-fatal `error`. If another player wins on a tile
   the human could only chi / pon / kan, the human is not asked: ron comes
-  first whatever they pick. If they could win too, they are asked, with no
+  first whatever they pick. The same when another player pons / kans a tile
+  the human could only chi. If they could win too, they are asked, with no
   sign of the other win. Bots get a simulated thinking time
   (`think`, default uniform 1–3 s) before their
   decisions take effect. Passing on a call is instant, so a pause never
@@ -289,6 +295,9 @@ class Agent(Protocol):
   for `replay` messages. After an accepted riichi, a forced tsumogiri is
   played automatically. Right click passes on a call, or tsumogiris on your
   own turn (which also skips riichi). It does nothing when a win is offered.
+  立直 first lights the tiles it can be declared with (`riichi` in the
+  message); 取消 or a right click takes it back. Only the picked tile sends
+  `reach`, and the discard follows by itself.
 - Auto settings (left panel, kept in `data/ui.json`, like Mahjong Soul):
   自动理牌 (on by default; when off, kept tiles go to the right end and the
   hand can be rearranged by drag & drop; the drawn tile joins after the next
@@ -628,7 +637,8 @@ and `GET /api/logs/{id}/review`.
   a point where the human had a decision. Its probabilities are
   softmax(Q / 0.3) over the legal actions, the same scale as the hint panel
   and bot temperature.
-- A chance to call a tile that another player won on is not a decision.
+- A chance to call a tile that another player won on, or to chi one that
+  another player ponned, is not a decision.
 - The actual action is the human's next action event after the decision
   (skipping `dora`, `reach_accepted` and other players' `hora`), or `none`
   if they passed. Labels follow Mortal's action space: tiles incl.

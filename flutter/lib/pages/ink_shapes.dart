@@ -120,7 +120,7 @@ class InkShape extends CustomPainter {
         _fill(c, pts, deep);
         c.restore();
         _drops(c, const [(-70, -18, 3), (-64, 20, 2), (72, -20, 2.6), (66, 23, 3.2), (78, -8, 1.5), (30, -36, 2)], o, deep);
-      case '跳过': // a light flick
+      case '跳过' || '取消': // a light flick
         _brush(c, _curve(Offset(2, o.dy + 14), Offset(w * 0.5, o.dy + 20), Offset(w + 4, o.dy - 10)), 11, const Color(0xFF111827), start: 0.9, end: 0.2, seed: 15);
       default: // nine dabs
         for (var i = 0; i < 9; i++) {
